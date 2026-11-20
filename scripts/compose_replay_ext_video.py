@@ -33,6 +33,15 @@ def real_frames(ds: Path, ep: int):
     mp4 = ds / "videos" / f"observation.images.{CAM}" / f"chunk-{meta[key + '/chunk_index'][n]:03d}" / f"file-{meta[key + '/file_index'][n]:03d}.mp4"
     f0 = int(round(meta[key + "/from_timestamp"][n] * 15)); length = meta["length"][n]
     cap = cv2.VideoCapture(str(mp4))
+    if not cap.isOpened():       # 2026-11-20: the isaac-lab container's OpenCV has no AV1 decoder; PyAV (pip --target pylibs) does
+        import av
+        with av.open(str(mp4)) as con:
+            for i, fr in enumerate(con.decode(video=0)):
+                if i >= f0 + length:
+                    break
+                if i >= f0:
+                    yield fr.to_ndarray(format="bgr24")
+        return
     for _ in range(f0):          # decode up to the episode: seeking an h264 file can land off by a few frames
         cap.grab()
     for _ in range(length):

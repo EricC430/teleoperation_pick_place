@@ -42,8 +42,10 @@ ap.add_argument("--objects", default=str(REPO / "sim/dr_objects_bottle.json"))
 ap.add_argument("--parts", choices=["full", "cap"], default="full",
                 help="cap: fit only the neck + cap (z >= shoulder_z1). The whole outline lets the fit trade distance for size "
                      "(a thinner, farther bottle on the label's edges, 2026-11-11); the cap's height is known and small, so it is not")
-ap.add_argument("--method", choices=["outline", "base_color"], default="outline",
+ap.add_argument("--method", choices=["outline", "base_color", "edge_cap"], default="outline",
                 help="base_color: lowest rows of the yellow bottle blob = front edge of the foot on the table -> ray cut with z = 0, plus one foot radius away from the camera (no fitting)")
+ap.add_argument("--cap_weight", type=float, default=1.0, help="edge_cap: weight of the cap-top row term against the left-edge term (both in px)")
+ap.add_argument("--right_edge", action="store_true", help="edge_cap: also fit the right edge (only when the arm, bin and image border do not cut it)")
 ap.add_argument("--window_m", type=float, default=0.06, help="grid search half-width around the nominal placement")
 a = ap.parse_args()
 ds, prep, out = Path(a.dataset), Path(a.prep), Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -163,6 +165,101 @@ def cap_color(ep, E, nom, img):
     print(f"ep{ep:02d} {E['placement']:>4} nominal ({nom[0]:.3f},{nom[1]:.3f}) from base ({fit[0]:.3f},{fit[1]:.3f}) offset ({off[0]:+.0f},{off[1]:+.0f}) mm | base pixel ({uv[0]:.0f},{uv[1]:.0f}) -> table ({Pb[0]:.3f},{Pb[1]:.3f})", flush=True)
 
 
+def yellow_blobs(img, nom):
+    """Yellow blobs of this bottle: the cap's (nearest the nominal cap projection) and every one below it whose columns overlap it."""
+    H, hc = OBJ["height"], OBJ["cap_h"]; zc = H - hc / 2
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    yel = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 40) & (hsv[..., 1] >= 110) & (hsv[..., 2] >= 120)).astype(np.uint8)
+    yel = cv2.morphologyEx(yel, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, cen = cv2.connectedComponentsWithStats(yel)
+    pc = to_pixels(np.array([[nom[0], nom[1], zc]]))[0]
+    cand = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] > 300 and
+            st[i, 0] - 60 <= pc[0] <= st[i, 0] + st[i, 2] + 60 and st[i, 1] - 60 <= pc[1] <= st[i, 1] + st[i, 3] + 60]
+    if not cand:
+        return None
+    b = max(cand, key=lambda i: st[i, cv2.CC_STAT_AREA]); top = st[b, 1]; cu = cen[b][0]; w = max(st[b, 2], 20)
+    body = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] > 300 and st[i, 1] >= top - 3 and
+            st[i, 0] <= cu + 2 * w and st[i, 0] + st[i, 2] >= cu - 2 * w]
+    return b, lab, st, body
+
+
+def edge_cap(ep, E, nom, img):
+    """Fit (x, y) to the LEFT edge of the yellow bottle blob (label + cap rows) and the top row of the cap blob.
+    Per 10 mm at the nominal spot (sensitivity run 2026-11-21): the left edge moves 16 px for a sideways step and
+    2.4 px for a step along the camera ray; the cap-top row moves 0.3 px sideways and 0.84 px along the ray (about 12 mm per
+    pixel); the foot row would move 6.6 px along the ray but the bin hides it. So: left edge -> sideways, cap top -> depth (weak).
+    The right edge is not used: the arm, the bin or the image border cut it in the starting frames."""
+    r = yellow_blobs(img, nom)
+    if r is None:
+        print(f"ep{ep:02d}: no yellow blob near the nominal cap -> skipped", flush=True); return
+    b, lab, st, body = r; h, w = lab.shape
+    mask = np.isin(lab, [b] + body); mask[:int(st[b, 1]) - 1] = False
+    v_top = float(st[b, 1])
+    vlim = to_pixels(np.array([[nom[0], nom[1], 0.0]]))[0, 1] + 40
+    rows_v = np.arange(int(st[b, 1]) + 4, min(int(vlim), h)); mu = np.full(len(rows_v), np.nan); mr = np.full(len(rows_v), np.nan)
+    for j, v in enumerate(rows_v):
+        c = np.nonzero(mask[v])[0]
+        if len(c) >= 4:
+            mu[j] = c.min()
+            if c.max() < w - 8:
+                mr[j] = c.max()
+    ok = ~np.isnan(mu) & (mu > 2)
+    rows_v, mu, mr = rows_v[ok], mu[ok], mr[ok]
+    if len(rows_v) < 20:
+        print(f"ep{ep:02d}: fewer than 20 usable edge rows -> skipped", flush=True); return
+
+    def terms(p):
+        L, Rt = full_outline(*p)
+        o = np.argsort(L[:, 1]); mu_m = np.interp(rows_v, L[o, 1], L[o, 0], left=np.nan, right=np.nan)
+        o2 = np.argsort(Rt[:, 1]); mr_m = np.interp(rows_v, Rt[o2, 1], Rt[o2, 0], left=np.nan, right=np.nan)
+        top = to_pixels(np.c_[p[0] + RS[-1] * np.cos(AZ), p[1] + RS[-1] * np.sin(AZ), np.full_like(AZ, OBJ["height"])])
+        terms.mr = mr_m
+        return mu_m, float(top[:, 1].min())
+
+    def cost(p):
+        if np.max(np.abs(np.asarray(p) - nom)) > a.window_m + 0.01:
+            return 50.0
+        mu_m, vt = terms(p); good = ~np.isnan(mu_m)
+        if good.sum() < 20:
+            return 50.0
+        c = float(np.mean(np.minimum(np.abs(mu_m[good] - mu[good]), CAP_PX)) + a.cap_weight * min(abs(vt - v_top), CAP_PX))
+        if a.right_edge:
+            gr = ~np.isnan(terms.mr) & ~np.isnan(mr)
+            if gr.sum() >= 20:
+                c += float(np.mean(np.minimum(np.abs(terms.mr[gr] - mr[gr]), CAP_PX)))
+        return c
+    best = (cost(nom), nom)
+    for dx in np.arange(-a.window_m, a.window_m + 1e-4, 0.005):
+        for dy in np.arange(-a.window_m, a.window_m + 1e-4, 0.005):
+            pp = nom + [dx, dy]; c = cost(pp)
+            if c < best[0]:
+                best = (c, pp)
+    fit = minimize(cost, best[1], method="Nelder-Mead", options={"xatol": 5e-4, "fatol": 1e-4}).x
+    starts = [fit + 0.01 * np.array([np.cos(t), np.sin(t)]) for t in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
+    refit = np.array([minimize(cost, s0, method="Nelder-Mead", options={"xatol": 5e-4, "fatol": 1e-4}).x for s0 in starts])
+    spread = float(np.max(np.linalg.norm(refit - fit, axis=1)) * 1000); off = (fit - nom) * 1000
+    mu_f, vt_f = terms(fit); mu_n, vt_n = terms(nom)
+    res_l = float(np.nanmean(np.abs(mu_f - mu))); res_ln = float(np.nanmean(np.abs(mu_n - mu)))
+    ov = img.copy(); ov[mask] = (0.6 * ov[mask] + 0.4 * np.array([255, 0, 255])).astype(np.uint8)
+    for pp, col in ((nom, (0, 0, 255)), (fit, (0, 255, 0))):
+        L, Rt = full_outline(*pp)
+        cv2.polylines(ov, [np.round(L).astype(np.int32)], False, col, 1, cv2.LINE_AA); cv2.polylines(ov, [np.round(Rt).astype(np.int32)], False, col, 1, cv2.LINE_AA)
+    for v, u in zip(rows_v[::6], mu[::6]):
+        cv2.circle(ov, (int(u), int(v)), 2, (0, 255, 255), -1)
+    if a.right_edge:
+        for v, u in zip(rows_v[::6], mr[::6]):
+            if not np.isnan(u):
+                cv2.circle(ov, (int(u), int(v)), 2, (0, 200, 0), -1)
+    cv2.line(ov, (0, int(v_top)), (w - 1, int(v_top)), (255, 255, 0), 1)
+    txt = f"ep{ep} {E['placement']} edge_cap f{a.frame}: left-edge rows, cap-top line, red nominal, green fit  offset ({off[0]:+.0f},{off[1]:+.0f}) mm spread {spread:.1f}"
+    cv2.putText(ov, txt, (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3); cv2.putText(ov, txt, (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+    cv2.imwrite(str(out / f"bottle_ep{ep:02d}_f{a.frame}.jpg"), ov)
+    rows.append({"episode": ep, "placement": E["placement"], "frame": a.frame, "method": "edge_cap", "nominal_xy_m": nom.tolist(), "fit_xy_m": fit.tolist(),
+                 "offset_mm": off.tolist(), "restart_spread_mm": spread, "left_edge_rows": int(len(rows_v)),
+                 "left_edge_px_err_nominal": res_ln, "left_edge_px_err_fit": res_l, "cap_top_row_px": v_top, "cap_top_model_nominal": vt_n, "cap_top_model_fit": vt_f})
+    print(f"ep{ep:02d} {E['placement']:>4} f{a.frame} offset ({off[0]:+.0f},{off[1]:+.0f}) mm spread {spread:.1f} mm | left-edge err {res_ln:.1f}->{res_l:.1f} px ({len(rows_v)} rows) | cap-top row image {v_top:.0f} model nominal {vt_n:.0f} fit {vt_f:.0f}", flush=True)
+
+
 rows = []
 for ep in a.eps:
     E = json.load(open(prep / f"cl_ep{ep:02d}/episode.json")); nom = np.array(E["cup_xy_m"], float)
@@ -175,6 +272,8 @@ for ep in a.eps:
     img = np.median(np.stack(frames), 0).astype(np.uint8)
     if a.method == "base_color":
         cap_color(ep, E, nom, img); continue
+    if a.method == "edge_cap":
+        edge_cap(ep, E, nom, img); continue
     edges = cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 1.2), 30, 90)
     dt = cv2.distanceTransform(255 - edges, cv2.DIST_L2, 3); cost = make_cost(dt, nom)
     best = (cost(nom), nom)
