@@ -22,6 +22,8 @@
   "wrist_ext": "calibration/2026-10-30_camera_extrinsics_wrist_cad_lens.json",
   "front_left_jitter_m": 0.0,
   "front_left_jitter_rad": 0.0,
+  "wrist_near_m": 0.0002,
+  "_near_note": "2026-11-21: was the default 0.005. The wrist lens sits 0.4-3 mm from the bottle shell / 3 mm above the cap top in grasps, so a 5 mm near plane cut the cap and shoulder away. 1 mm still clipped ~52% of an opaque-shell view (rec ep09 f400); 0.2 mm clipped none (outputs/bottle_demo_penetration/cap/op1_near_sweep.jpg). A real pinhole camera has no near plane.",
   "render_lag_frames": 0.0,
   "_lag_note": "the real image lags the joint reading by ~0.75 frame (docs/worklog/2026-10-31_wrist_cup_offset.md section 6); 0 = render the pose of the same frame"
  },

@@ -22,6 +22,7 @@ repeat" here had no source and was not reproduced.
 Args key=value: ep=<prep dir> cand=<fit|current|provisional> cands=<json> intr=<front-left intrinsics>
 ext=<front-left extrinsics> [render=1 stride=1] [wrist_intr=.. wrist_ext=..] [cup_coll=sdf|asset|cd_hi] [selfcol=1]
 [vel_ff=1] [max_frames=0] [tag=..] [grip_open=<rad>: hold the gripper at this opening, ignoring the action]
+[start_ramp_steps=0: >0 = start the arm start_elbow_back_deg (8) short of frame 0 and ramp the drive target to it with collisions on]
 [gripper_source=state|action (default action)] [cup_asset=<USD path>] [wrist_near_m=0.005]
 [cup_dx_mm=500: move the cup out of the arm's way] [finger_coll=sdf] [contacts=1: log what touches the cup]
 
@@ -661,7 +662,17 @@ def full(qb, g):
 
 K0 = int(A.get("start", "0"))
 q0 = full(np.array(E["q_body_rad"][K0]) if CAND == "fit" else body_rad(ST[K0], K0), G["gripper_rad_from_state"][K0])   # start where the real arm was, whatever drives it afterwards
-robot.set_dof_positions(q0); robot.set_dof_position_targets(q0); robot.set_dof_velocities(np.zeros_like(q0))
+# 2026-11-20: start_ramp_steps=N. The recorded HOME pose is not reachable with collisions on (the real forearm rests on the
+# shoulder servo while the encoder reads 2-5 deg further, docs/worklog/2026-10-31_sim_dr_pipeline.md), so teleporting the arm into
+# it makes the colliders overlap and PhysX throws the arm out for ~15 frames (joint1-5 up to 90 deg away from a still command).
+# With N > 0 the arm starts with the elbow start_elbow_back_deg short of the recorded angle (no overlap), then the drive target
+# is ramped to the recorded pose over N physics steps with collisions on, so the arm comes to rest on the contact boundary.
+RAMP_N = int(A.get("start_ramp_steps", "0"))
+if RAMP_N > 0:
+    qs0 = q0.copy(); qs0[0, names.index("joint3")] -= np.radians(float(A.get("start_elbow_back_deg", "8")))
+    robot.set_dof_positions(qs0); robot.set_dof_position_targets(qs0); robot.set_dof_velocities(np.zeros_like(q0))
+else:
+    robot.set_dof_positions(q0); robot.set_dof_position_targets(q0); robot.set_dof_velocities(np.zeros_like(q0))
 pause(); app.update()
 if A.get("diag", "0") == "1":
     def _np(x):
@@ -681,6 +692,9 @@ if A.get("diag", "0") == "1":
         except Exception as e:
             print("DIAG", nm, "ERR", e, flush=True)
 SUB = int(round(1.0 / E["fps"] / SimulationManager.get_physics_dt()))
+if RAMP_N > 0:
+    for _i in range(RAMP_N):
+        robot.set_dof_position_targets(qs0 + (q0 - qs0) * ((_i + 1) / RAMP_N)); phys_step(1)
 for _ in range(60):   # let the cup settle on the table, arm held at frame 0
     phys_step(1)
 log = []

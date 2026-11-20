@@ -131,6 +131,8 @@ if int(A.get("stride", RC.get("stride", 1))) > 1:
     FRAMES = FRAMES[::int(A.get("stride", RC.get("stride", 1)))]
 if int(A.get("max_frames", RC.get("max_frames", 0))):
     FRAMES = FRAMES[:int(A.get("max_frames", RC.get("max_frames", 0)))]
+if "only_frames" in A:   # 2026-11-20 debug: render just these source frames (e.g. only_frames=400,406)
+    _keep = {int(x) for x in A["only_frames"].split(",")}; FRAMES = [f for f in FRAMES if f in _keep]
 LAG = float(CC.get("render_lag_frames", 0.0))
 
 
@@ -475,12 +477,21 @@ def build(stage, s, vdir):
         for p in Usd.PrimRange(rp):
             if p.IsA(UsdGeom.Mesh) and "collisions" not in str(p.GetPath()):
                 bind(p, blk); meshes += 1
+    if A.get("dbg_arm_hide", "0") == "1":   # debug only (2026-11-21): hide every arm mesh (it also stops casting shadows) to see whether the arm / lens barrel is what darkens a close-up surface
+        for p in Usd.PrimRange(rp):
+            if p.IsA(UsdGeom.Mesh):
+                UsdGeom.Imageable(p).MakeInvisible()
     missing = [n for n in LINK_NAMES if n not in links]
     assert not missing, f"links not found under the robot prim: {missing}"
     # wrist camera: child of link5 (rides on the logged link5 pose)
     l5 = rp.GetPath().AppendChild("link5")
     wm = UsdGeom.Xform.Define(stage, l5.AppendChild("CamWristMount")); wm.AddTransformOp().Set(gf(usd_cam(X5C)))
     camw = UsdGeom.Camera.Define(stage, wm.GetPath().AppendChild("CamWrist"))
+    if A.get("dbg_lens", "0") == "1":   # debug only: a red ball on the wrist lens and a thin red rod along its optical axis (cv +z = usd -z here)
+        dm = omnipbr(stage, "/World/Looks/DbgLens", color=[1.0, 0.0, 0.0], rough=0.5)
+        ball = UsdGeom.Sphere.Define(stage, wm.GetPath().AppendChild("DbgBall")); ball.GetRadiusAttr().Set(0.0025); bind(ball.GetPrim(), dm)
+        rod = UsdGeom.Cylinder.Define(stage, wm.GetPath().AppendChild("DbgRod")); rod.GetRadiusAttr().Set(0.0007); rod.GetHeightAttr().Set(0.08)
+        rod.GetAxisAttr().Set("Z"); rod.AddTranslateOp().Set(Gf.Vec3d(0, 0, -0.04)); bind(rod.GetPrim(), dm)
     # object
     op = stage.DefinePrim("/World/Obj", "Xform"); op.GetReferences().AddReference(str(P(A["object"])))
     for p in Usd.PrimRange(op):
@@ -500,6 +511,7 @@ def build(stage, s, vdir):
         oa = s["object_appearance"]
         bind(obj_mesh, omnipbr(stage, "/World/Looks/Obj", texture=tex, rough=oa["roughness"], metal=oa["metallic"]))
     label(op, "object")
+    label(rp, "arm")   # 2026-11-10: arm pixels for the S10 overlay score (save_masks=1)
     # the robot's riser on the ground (no table: the ground is at the old table top)
     cx, cy = env["scene_center_xy_m"]
     riser = box_mesh(stage, "/World/Riser", (0.16, 0.17, 0.144), (BASE_XY[0] - 0.02, BASE_XY[1], 0.072 - 0.001))
@@ -569,7 +581,7 @@ def build(stage, s, vdir):
     T = TFL.copy(); j = s["front_left_jitter"]
     T[:3, 3] += np.array(j["t"]); T[:3, :3] = Rr.from_rotvec(j["r"]).as_matrix() @ T[:3, :3]
     camf = UsdGeom.Camera.Define(stage, "/World/CamFL"); camf.AddTransformOp().Set(gf(usd_cam(T)))
-    for c, K, rw, rh, near in ((camf, I.K, RW, RH, 0.01), (camw, Iw.K, RWw, RHw, float(CC.get("wrist_near_m", 0.005)))):
+    for c, K, rw, rh, near in ((camf, I.K, RW, RH, 0.01), (camw, Iw.K, RWw, RHw, float(CC.get("wrist_near_m", 0.0002)))):
         c.GetFocalLengthAttr().Set(K[0, 0] * AP / rw); c.GetHorizontalApertureAttr().Set(AP)
         c.GetVerticalApertureAttr().Set(AP * rh / rw * K[0, 0] / K[1, 1]); c.GetClippingRangeAttr().Set(Gf.Vec2f(near, 60.0))
     return links, oop, str(camf.GetPath()), str(camw.GetPath()), meshes
@@ -635,6 +647,16 @@ for v in [int(x) for x in A["variants"].split(",")]:
         for n, op in links.items():
             op.Set(gf(pose_at(t, "link_poses", LINK_NAMES.index(n))))
         oop.Set(gf(pose_at(t, "cup_pose")))
+        if A.get("dbg_fl_dist_m"):   # debug only: put the "front-left" camera beside the wrist lens (dist m, sideways + 3 cm up) looking at it
+            Tl = pose_at(t, "link_poses", LINK_NAMES.index("link5")) @ X5C
+            lens = Tl[:3, 3]; ofw = Tl[:3, 2]; up = np.array([0.0, 0.0, 1.0])
+            side = np.cross(ofw, up); side /= np.linalg.norm(side)
+            if A.get("dbg_side", "1") == "-1":
+                side = -side
+            eye = lens + side * float(A["dbg_fl_dist_m"]) + up * 0.03
+            zc = (lens - eye) / np.linalg.norm(lens - eye); xc = np.cross(zc, up); xc /= np.linalg.norm(xc); yc = np.cross(zc, xc)
+            Td = np.eye(4); Td[:3, 0], Td[:3, 1], Td[:3, 2], Td[:3, 3] = xc, yc, zc, eye
+            UsdGeom.Xformable(stage.GetPrimAtPath(pfl)).GetOrderedXformOps()[0].Set(gf(usd_cam(Td)))
         rep.orchestrator.step(rt_subframes=int(RC["first_subframes"] if idx == 0 else RC["subframes"]), **REP_STEP)
         rec = {"frame_index": f, "action": E["action"][f], "observation_state": E["state"][f]}
         for nm, (mx, my, key) in (("fl", (MX, MY, "front-left")), ("w", (MXw, MYw, "wrist"))):
@@ -645,6 +667,19 @@ for v in [int(x) for x in A["variants"].split(",")]:
                 rejected = f"black {key} frame (mean {im.mean():.2f})"
             fn = f"{key}/frame_{f:05d}.jpg"; cv2.imwrite(str(vdir / fn), im, [cv2.IMWRITE_JPEG_QUALITY, int(RC["jpeg_quality"])])
             rec[f"image_{key}"] = fn
+            if A.get("save_masks", "0") == "1":   # S10: arm=1 / object=2 label image, same lens remap as the rgb (nearest)
+                try:
+                    sd = a_seg.get_data(); seg = np.asarray(sd["data"]); idmap = sd["info"].get("idToLabels", {})
+                    lab = np.zeros(seg.shape[:2], np.uint8)
+                    for k_, lb in idmap.items():
+                        if "/World/Robot" in str(lb):   # the annotator reports prim paths here, not the semantic class
+                            lab[seg == int(k_)] = 1
+                        elif "Obj" in str(lb) or "object" in str(lb):
+                            lab[seg == int(k_)] = 2
+                    (vdir / f"{key}_mask").mkdir(exist_ok=True)
+                    cv2.imwrite(str(vdir / f"{key}_mask/frame_{f:05d}.png"), cv2.remap(lab, mx, my, cv2.INTER_NEAREST))
+                except Exception as e_:
+                    print("mask save failed:", e_, flush=True)
             try:   # object pixels in the real-lens image (QA: is the object where the episode needs it)
                 sd = a_seg.get_data(); seg = np.asarray(sd["data"]); idmap = sd["info"].get("idToLabels", {})
                 ids = [int(k) for k, lab in idmap.items() if "Obj" in str(lab) or "object" in str(lab)]
