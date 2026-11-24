@@ -38,7 +38,7 @@
 | `docs/exp_a3_recovery_ablation.md` | A3 recovery 消融實驗設計 |
 | `docs/meeting/` | **只放會議**（組內／指導教授／Physical AI 子計畫），索引在 `docs/meeting/README.md`。最新：組內 `2026-10-18_team_meeting.md`；子計畫一 `2026-10-15.md` |
 | `docs/worklog/` | ★ 現場／實驗／分析工作紀錄（非會議），**數字的正本**。2026-10-19 從 `docs/meeting/` 搬來、檔名不變。索引（一檔一行，新→舊）在 `docs/worklog/README.md`；最新：`2026-11-11_mfull_closed_loop.md`（M-full 閉環＋h11–h17 失敗分析）、`2026-11-11_bottle_sim_validate.md`（寶特瓶物理重播 101 集） |
-| `docs/weekly/` | 週報（只整理、不當正本，數字以 `docs/worklog/` 為準）。一份＝一週（週一–週日），檔名＝該週週一：`<YYYY-MM-DD>.md`。最新：`2026-11-02.md`（11/02–11/08：S10 時序校正完成、ACT 未接進模擬；物理參數稽核、DR 改戶外；無實機）；`2026-10-26.md`（10/26–11/01：模擬 DR 匯出 372 集但 D025 未過、front-left 不貼標記校正、寶特瓶 b60 閉環只跑 c1–c9） |
+| `docs/weekly/` | 週報（只整理、不當正本，數字以 `docs/worklog/` 為準）。一份＝一週（週一–週日），檔名＝該週週一：`<YYYY-MM-DD>.md`。最新：`2026-11-16.md`（11/16–11/22：aimfix28_twoobj10 200k 寶特瓶 26/36、300k 寶特瓶 29/36＋紙杯 30/36 階段 0 過但分不出比 200k 好；c32 停住分析；模擬 1121 批與比例實驗 config 無 worklog）；`2026-11-09.md`（11/09–11/15：M-full 閉環、v4 清單、aimfix／twoobj 錄製） |
 | `eval/README.md` | 評估記錄規格（outcome/mechanism 兩軸） |
 | `docs/models.md` | 模型對照表：權重 hash ↔ 本機 run/step ↔ Hub repo ↔ 物品 ↔ 閉環用過哪次 |
 
