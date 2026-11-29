@@ -10,7 +10,8 @@
    "selfcol": "1",
    "finger_coll": "sdf",
    "finger_links": "link0,link1,link2,link3,link4,link5,link6,link7",
-   "phys_hz": "480"
+   "phys_hz": "480",
+  "start_ramp_steps": "300"
   },
   "_extra_note": "self-collision on, SDF colliders on every robot link (= physics_replay.py defaults since 2026-10-31): 10-14 closed loop 28/30 real successes lifted, 1/6 real misses lifted (docs/worklog/2026-10-31_sim_dr_pipeline.md)",
   "_phys_hz_note": "480 Hz since 2026-11-01: at 120 Hz the fingers go through the 1 mm cup wall in every tested replay (sim/penetration.py); 240 Hz in 2 of 5; 480 Hz in 0 of 5 (docs/worklog/2026-10-31_sim_dr_pipeline.md). ~4x slower."

@@ -1,12 +1,12 @@
 """real | sim | 50/50 blend, per frame, one mp4 per (ep, cam). usage: make_video6.py <cam F|W> <outdir> <ep>..."""
-import sys, cv2, numpy as np, av
+import os, sys, cv2, numpy as np, av
 from pathlib import Path
 import compose_replay_ext_video as C
 B = Path('/workspace/test_isaaclab/s10_action_track')
 t = sys.argv[1]; cam = {'F': 'front-left', 'W': 'wrist'}[t]; out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 C.CAM = cam
 for ep in [int(x) for x in sys.argv[3:]]:
-    real = list(C.real_frames(B / 'real_ds', ep)); d = B / f'render_S_{t}/cup_ref_cl_ep{ep:02d}_v0' / cam
+    real = list(C.real_frames(B / 'real_ds', ep)); d = B / f'render_{os.environ.get("RTAG","S")}_{t}/cup_ref_cl_ep{ep:02d}_v0' / cam
     frames = []
     for k, r in enumerate(real):
         sp = d / f'frame_{k:05d}.jpg'
@@ -18,7 +18,7 @@ for ep in [int(x) for x in sys.argv[3:]]:
             cv2.putText(row, txt, (col * row.shape[1] // 3 + 6, 18), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 0, 0), 3); cv2.putText(row, txt, (col * row.shape[1] // 3 + 6, 18), cv2.FONT_HERSHEY_SIMPLEX, .55, (255, 255, 255), 1)
         cv2.putText(row, f'ep{ep:02d} {cam} frame {k}', (6, row.shape[0] - 8), cv2.FONT_HERSHEY_SIMPLEX, .5, (0, 0, 0), 3); cv2.putText(row, f'ep{ep:02d} {cam} frame {k}', (6, row.shape[0] - 8), cv2.FONT_HERSHEY_SIMPLEX, .5, (255, 255, 255), 1)
         frames.append(row)
-    fn = out / f'ep{ep:02d}_{cam}_manualcup.mp4'
+    fn = out / f'ep{ep:02d}_{cam}_{os.environ.get('RTAG','S')}.mp4'
     con = av.open(str(fn), 'w')
     try: st = con.add_stream('libx264', rate=15); st.options = {'crf': '23'}
     except Exception: st = con.add_stream('mpeg4', rate=15)
