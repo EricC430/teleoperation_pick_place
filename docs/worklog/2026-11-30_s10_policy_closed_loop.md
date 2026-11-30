@@ -70,6 +70,44 @@ E 場景照 action 重播姿態渲染 11 集（每 2 幀，含遮罩：手臂 1�
 
 數字：`outputs/s10_image_gap/E_all.json`、`home_chunks.json`。
 
+### 3-1. 對照組：實機畫面輕微擾動時，HOME 會不會出發（EricC430 追問「是渲染擬真與現實的分布不同，還是別的問題」）
+
+同 §3 的 HOME 幀、實機 state，第 29 步 lift > −60 算出發（`outputs/s10_image_gap/home_chunks_controls.py`）：
+
+| 畫面 | HOME 出發集數 |
+|---|---|
+| 實機原圖 | 6/11 |
+| 實機晚一幀 | 6/11 |
+| 實機調暗 15%、對比 +15% | 7/11 |
+| **實機模糊 σ 1.5 px** | **0/11** |
+| sim（E） | 0/11 |
+
+細節量（灰階 Laplacian 變異數中位，第 0、10 幀，`outputs/s10_image_gap/sharpness.py`）：前視 實機 70、實機模糊 3.5、sim E 38、舊戶外 DR（render_T）134；手腕 7.0／1.7／7.9／18.0。
+
+**解讀**：
+- 「不動」排除了資料流（最大差 0）、state 換算（實機畫面＋sim state 與實機相同）、幾何（sim 畫面照實機姿態渲染，殘差 4–5 px，比晚一幀的位移還小，晚一幀照樣出發）。`已查證`（離線）
+- 剩下兩個因素疊加：
+  - 渲染與實機的畫面分布不同：sim 前視 100% 落在分布外。
+  - 這個只用實機資料、沒有色彩或模糊增強訓練的模型，在 HOME 的出發決定很脆弱：實機畫面輕微模糊就 0/11。
+  - 推論：出發依賴實機特有的細節紋理；sim 細節量約實機一半，但舊戶外 DR 細節更多也照樣分布外，所以不只是細節多寡，而是細節長相。
+- 附帶的實機風險：失焦或手震時，實機也可能卡在 HOME。`未確認`
+
+### 3-2. 渲染器設定是不是瓶頸（Isaac Sim 6.2.0-rc.14，`isaac-lab` 容器）
+
+更正：這份紀錄與先前說的「Isaac Sim 5.1」有誤，容器內 `/isaac-sim/VERSION` 是 6.2.0-rc.14（容器 11/16 重建）；資產網址的 `Isaac/5.1/` 只是資產庫路徑。
+
+**現行設定**（容器內實測）：RTX Real-Time 2.0（`/rtx/rendermode` = `RealTimePathTracing`）、`/rtx/post/aa/op` 3 = DLSS（低解析度輸入、AI 放大）、`/rtx/post/dlss/execMode` 0 = Performance（`dr_render.py` 自己設的）、`/rtx/rtpt/cached/enabled` True、無動態模糊、景深、雜訊。官方文件：6.2 另有 RTX Interactive（Path Tracing），文件說它適合「最終擷取、畫質比對」；Real-Time 2.0 是它的近似（[rendering modes 6.2.0](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/reference_material/rendering_modes.html)、[RT 2.0](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/rtx-renderer_rt.html)、[PT](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/rtx-renderer_pt.html)）。
+
+**實測**：ep00 HOME 前 11 幀，E 場景三種畫質：
+
+| 畫質 | 與現行逐像素差（灰階平均） | 前視細節量 | sim 時 HOME lift@+29 最大值 |
+|---|---|---|---|
+| 現行（RT 2.0 + DLSS Performance） | — | 40.5 | −66.8（不出發） |
+| RT 2.0 + DLAA（原生解析度） | 0.5 | 40.3 | −66.7 |
+| Path Tracing（cache 關；log 顯示 totalSpp 64，設的 256 是否生效 `未確認`） | 2.4 | 41.2 | −67.3 |
+
+實機原圖同幀 −37.9（出發）。**結論**：換到 6.2 最高畫質的渲染模式，畫面只差幾個灰階、模型決定不變；瓶頸不是渲染器設定，而是場景內容與外觀（沒有牆、窗簾、金屬架、泡棉；桌面素色無木紋；手臂沒有電路板與線材；杯子沒有印花）以及實機相機的成像特性（雜訊、壓縮、銳化）。`已查證`（ep00，1 集）
+
 ## 4. 未完成／待決
 
 1. 閉環內直接驗證：前視塗黑（訓練見過的 fldrop 輸入）跑 11 集；或前視用實機背景。待 EricC430 決定。
