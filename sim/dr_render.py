@@ -475,6 +475,59 @@ BASE_XY = [float(v) for v in ROWS[0]["link_poses"][LINK_NAMES.index("link0")][:2
 GROUND_Z = 0.0   # the cup's plane = the old table top
 
 
+def _yaw_box(stage, path, size, center, yaw_rad, color, rough=0.85):
+    """box of `size` (along, across, height) centred at `center`, turned by yaw about z; plain colour"""
+    prim = box_mesh(stage, path, size, (0.0, 0.0, 0.0))
+    T = np.eye(4); c_, s_ = math.cos(yaw_rad), math.sin(yaw_rad); T[:2, :2] = [[c_, -s_], [s_, c_]]; T[:3, 3] = center
+    UsdGeom.Xformable(prim).AddTransformOp().Set(gf(T))
+    if color is not None:
+        bind(prim, omnipbr(stage, f"/World/Looks/{path.rsplit('/', 1)[-1]}", color=color, rough=rough))
+    return prim
+
+
+def build_room(stage, R):
+    """S10 room (override "room", 2026-12-01, EricC430 wanted the table, both walls and the curtain where they are in the
+    real 10/16 room; geometry from scripts/s10_room_from_lines.py, all in the table frame, metres). Returns the table-top
+    prim, created at /World/Floor so the ground material and the auto-exposure swap below work unchanged.
+      back_wall   {"point": [x, y], "normal": [nx, ny] into the room}     side_wall  {"corner": [x, y]} (square to the back wall)
+      table       {"back_right": [x, y]} (table corner at the back wall; the table runs from it along the back wall away
+                  from the side wall and into the room), "table_size": [along, depth] (default 3 x 3), "floor_z" (table height below 0)
+      curtain     {"from_along": a0, "to_along": a1 (metres along the back wall from back_wall.point, positive = away from the
+                  side wall), "bottom_z", "top_z", "offset_m" off the wall, "pleat_m", "pleat_depth_m", "color"}
+      colors      "wall_color", "side_wall_color", "floor_color"
+    """
+    nb = np.r_[np.asarray(R["back_wall"]["normal"], float), 0.0]; nb /= np.linalg.norm(nb)
+    pb = np.r_[np.asarray(R["back_wall"]["point"], float), 0.0]
+    corner = np.r_[np.asarray(R["side_wall"]["corner"], float), 0.0]
+    away = np.array([-nb[1], nb[0], 0.0])                     # along the back wall
+    if (pb - corner) @ away < 0:   # "away" points from the side wall towards the rest of the back wall
+        away = -away
+    corner = pb + ((corner - pb) @ away) * away                # snap the corner onto the back-wall line
+    yaw = math.atan2(away[1], away[0]); H = float(R.get("wall_height", 2.5)); fz = float(R.get("floor_z", -0.75))
+    tc = np.r_[np.asarray(R["table"]["back_right"], float), 0.0]; tc = pb + ((tc - pb) @ away) * away
+    ta, td = R.get("table_size", [3.0, 3.0])
+    table = _yaw_box(stage, "/World/Floor", (ta, td, 0.03), tc + away * ta / 2 + nb * td / 2 + [0, 0, GROUND_Z - 0.015], yaw, None)
+    _yaw_box(stage, "/World/RoomFloor", (6.0, 6.0, 0.02), corner + away * 3.0 + nb * 3.0 + [0, 0, fz - 0.01], yaw, R.get("floor_color", [0.35, 0.33, 0.3]))
+    _yaw_box(stage, "/World/BackWall", (6.0, 0.05, H - fz), corner + away * 3.0 - nb * 0.025 + [0, 0, (H + fz) / 2], yaw, R.get("wall_color", [0.33, 0.39, 0.41]), 0.95)
+    _yaw_box(stage, "/World/SideWall", (0.05, 4.0, H - fz), corner - away * 0.025 + nb * 2.0 + [0, 0, (H + fz) / 2], yaw, R.get("side_wall_color", R.get("wall_color", [0.33, 0.39, 0.41])), 0.95)
+    C = R.get("curtain")
+    if C:   # pleated sheet: depth off the wall = offset + pleat_depth * (1 + sin) / 2 along the wall
+        a0, a1 = float(C["from_along"]), float(C["to_along"]); z0, z1 = float(C["bottom_z"]), float(C["top_z"])
+        nx = max(8, int(abs(a1 - a0) / 0.005)); lam = float(C.get("pleat_m", 0.1)); dep = float(C.get("pleat_depth_m", 0.03)); off = float(C.get("offset_m", 0.03))
+        pts, fi, fc = [], [], []
+        for i in range(nx + 1):
+            a_ = a0 + (a1 - a0) * i / nx; dd = off + dep * (1 + math.sin(2 * math.pi * (a_ - a0) / lam)) / 2
+            base = pb + a_ * away + nb * dd
+            pts += [base + [0, 0, z0], base + [0, 0, z1]]
+        for i in range(nx):
+            fc.append(4); fi += [2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1]
+        m = UsdGeom.Mesh.Define(stage, "/World/Curtain")
+        m.GetPointsAttr().Set(Vt.Vec3fArray([Gf.Vec3f(*map(float, p_)) for p_ in pts])); m.GetFaceVertexCountsAttr().Set(fc); m.GetFaceVertexIndicesAttr().Set(fi)
+        m.GetSubdivisionSchemeAttr().Set("none"); m.GetDoubleSidedAttr().Set(True)
+        bind(m.GetPrim(), omnipbr(stage, "/World/Looks/Curtain", color=C.get("color", [0.2, 0.27, 0.28]), rough=0.95))
+    return table
+
+
 def build(stage, s, vdir):
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z); UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     UsdGeom.Xform.Define(stage, "/World"); env = CFG["environment"]
@@ -562,7 +615,10 @@ def build(stage, s, vdir):
     g = s["ground"]
     if "pattern" in g:   # a seamless procedural tile (sim/dr_ground.py); UVs in metres x 1/tile_m so the pattern keeps its real size
         g.update(DG.write(np.random.default_rng(s["_seed"] + 3), g["pattern"], vdir / "ground_texture.png"))
-    floor = box_mesh(stage, "/World/Floor", (30.0, 30.0, 0.02), (cx, cy, GROUND_Z - 0.01), uv_scale=1.0 / g["tile_m"] if "pattern" in g else 1.0)
+    if s.get("room"):   # S10 real-like room (2026-12-01): /World/Floor becomes the real table top, plus walls, curtain, lower floor
+        floor = build_room(stage, s["room"])
+    else:
+        floor = box_mesh(stage, "/World/Floor", (30.0, 30.0, 0.02), (cx, cy, GROUND_Z - 0.01), uv_scale=1.0 / g["tile_m"] if "pattern" in g else 1.0)
     bind(floor, omnipbr(stage, "/World/Looks/Ground", texture=vdir / "ground_texture.png", rough=g["roughness"], spec=0.3) if "pattern" in g
          else omnipbr(stage, "/World/Looks/Ground", color=g["color"], rough=0.7) if "color" in g else mdl_material(stage, "/World/Looks/Ground", g["mdl"]))
     # lights
