@@ -475,9 +475,9 @@ BASE_XY = [float(v) for v in ROWS[0]["link_poses"][LINK_NAMES.index("link0")][:2
 GROUND_Z = 0.0   # the cup's plane = the old table top
 
 
-def _yaw_box(stage, path, size, center, yaw_rad, color, rough=0.85):
-    """box of `size` (along, across, height) centred at `center`, turned by yaw about z; plain colour"""
-    prim = box_mesh(stage, path, size, (0.0, 0.0, 0.0))
+def _yaw_box(stage, path, size, center, yaw_rad, color, rough=0.85, uv_scale=1.0):
+    """box of `size` (along, across, height) centred at `center`, turned by yaw about z; plain colour (None: bound later)"""
+    prim = box_mesh(stage, path, size, (0.0, 0.0, 0.0), uv_scale=uv_scale)
     T = np.eye(4); c_, s_ = math.cos(yaw_rad), math.sin(yaw_rad); T[:2, :2] = [[c_, -s_], [s_, c_]]; T[:3, 3] = center
     UsdGeom.Xformable(prim).AddTransformOp().Set(gf(T))
     if color is not None:
@@ -485,7 +485,7 @@ def _yaw_box(stage, path, size, center, yaw_rad, color, rough=0.85):
     return prim
 
 
-def build_room(stage, R):
+def build_room(stage, R, uv_scale=1.0):
     """S10 room (override "room", 2026-12-01, EricC430 wanted the table, both walls and the curtain where they are in the
     real 10/16 room; geometry from scripts/s10_room_from_lines.py, all in the table frame, metres). Returns the table-top
     prim, created at /World/Floor so the ground material and the auto-exposure swap below work unchanged.
@@ -506,7 +506,7 @@ def build_room(stage, R):
     yaw = math.atan2(away[1], away[0]); H = float(R.get("wall_height", 2.5)); fz = float(R.get("floor_z", -0.75))
     tc = np.r_[np.asarray(R["table"]["back_right"], float), 0.0]; tc = pb + ((tc - pb) @ away) * away
     ta, td = R.get("table_size", [3.0, 3.0])
-    table = _yaw_box(stage, "/World/Floor", (ta, td, 0.03), tc + away * ta / 2 + nb * td / 2 + [0, 0, GROUND_Z - 0.015], yaw, None)
+    table = _yaw_box(stage, "/World/Floor", (ta, td, 0.03), tc + away * ta / 2 + nb * td / 2 + [0, 0, GROUND_Z - 0.015], yaw, None, uv_scale=uv_scale)
     _yaw_box(stage, "/World/RoomFloor", (6.0, 6.0, 0.02), corner + away * 3.0 + nb * 3.0 + [0, 0, fz - 0.01], yaw, R.get("floor_color", [0.35, 0.33, 0.3]))
     _yaw_box(stage, "/World/BackWall", (6.0, 0.05, H - fz), corner + away * 3.0 - nb * 0.025 + [0, 0, (H + fz) / 2], yaw, R.get("wall_color", [0.33, 0.39, 0.41]), 0.95)
     _yaw_box(stage, "/World/SideWall", (0.05, 4.0, H - fz), corner - away * 0.025 + nb * 2.0 + [0, 0, (H + fz) / 2], yaw, R.get("side_wall_color", R.get("wall_color", [0.33, 0.39, 0.41])), 0.95)
@@ -616,10 +616,11 @@ def build(stage, s, vdir):
     if "pattern" in g:   # a seamless procedural tile (sim/dr_ground.py); UVs in metres x 1/tile_m so the pattern keeps its real size
         g.update(DG.write(np.random.default_rng(s["_seed"] + 3), g["pattern"], vdir / "ground_texture.png"))
     if s.get("room"):   # S10 real-like room (2026-12-01): /World/Floor becomes the real table top, plus walls, curtain, lower floor
-        floor = build_room(stage, s["room"])
+        floor = build_room(stage, s["room"], uv_scale=1.0 / g["tile_m"] if "texture" in g else 1.0)
     else:
         floor = box_mesh(stage, "/World/Floor", (30.0, 30.0, 0.02), (cx, cy, GROUND_Z - 0.01), uv_scale=1.0 / g["tile_m"] if "pattern" in g else 1.0)
-    bind(floor, omnipbr(stage, "/World/Looks/Ground", texture=vdir / "ground_texture.png", rough=g["roughness"], spec=0.3) if "pattern" in g
+    bind(floor, omnipbr(stage, "/World/Looks/Ground", texture=P(g["texture"]), rough=g.get("roughness", 0.6), spec=0.3) if "texture" in g   # an image file, repeats every tile_m (2026-12-01, S10 real table wood: scripts/s10_table_texture.py)
+         else omnipbr(stage, "/World/Looks/Ground", texture=vdir / "ground_texture.png", rough=g["roughness"], spec=0.3) if "pattern" in g
          else omnipbr(stage, "/World/Looks/Ground", color=g["color"], rough=0.7) if "color" in g else mdl_material(stage, "/World/Looks/Ground", g["mdl"]))
     # lights
     dl = UsdLux.DomeLight.Define(stage, "/World/Dome"); d = s["dome"]
