@@ -119,3 +119,5 @@
 
 **進度（2026-11-30）**：補上漏掉的起步緩升（`start_ramp_steps=300`，3b923b7；S10 的物理之前沒開，ep08 開場亂竄到 35°），11 集（主要 6＋手標 5）全部重跑物理與渲染：開場偏差消失，結局 10/11 與實機一致（ep05／c6 由掉出變進桶），前視疊合數字幾乎不變。之後 S10 的物理一律帶 `start_ramp_steps=300`。細節見 worklog「補上起步緩升後全部重跑（11/30）」。
 
+**進度（2026-11-30 晚，B 段）**：G2「可跑」達成——ACT 經 `scripts/s10_policy_server.py` 接上 sim（`physics_replay.py policy=`），畫面由現行場景的 `dr_render.py serve=` 渲染，固定場景 `sim/dr_scene_s10_real_like.json`。紙杯 11 集 nas30 與 TE 0.01 都 0/11 出發；離線成對診斷指向 sim 前視畫面（100% 落在模型特徵分布外，HOME 出發 0/11 vs 實機 6/11）。G3（分歧可定位）未做。細節見 `docs/worklog/2026-11-30_s10_policy_closed_loop.md`。
+

@@ -25,6 +25,10 @@ ext=<front-left extrinsics> [render=1 stride=1] [wrist_intr=.. wrist_ext=..] [cu
 [start_ramp_steps=0: >0 = start the arm start_elbow_back_deg (8) short of frame 0 and ramp the drive target to it with collisions on]
 [gripper_source=state|action (default action)] [cup_asset=<USD path>] [wrist_near_m=0.005]
 [cup_dx_mm=500: move the cup out of the arm's way] [finger_coll=sdf] [contacts=1: log what touches the cup]
+[policy=<host:port>: S10 closed loop -- scripts/s10_policy_server.py drives the arm from rendered images; needs wrist_ext=;
+ fl_img_delay=3 wr_img_delay=1 (frames); act_lag/act_bias_deg/grip_lag/vel_ff as for target_source=action;
+ render_port=<port>: images from sim/dr_render.py serve=<port> (the current scene; without it, this script's own plain
+ scene, which is the old look and should not be used for policy input); see the code]
 
 [wrist_mount=child|fk (default child)] [repo=<repo root>] [out=<output dir>] [render_api=auto|rtx6|replicator]
 [pose_log=1: also log every robot link's and the cup's world pose (pos + quat wxyz) per frame, for the kinematic
@@ -743,6 +747,133 @@ def link_dbg(k, qsim):
           "| usd-camera-vs-physics-link5@X5c mm", np.round((Mu[:3, 3] - Mc[:3, 3]) * 1000, 2),
           "deg", round(float(np.degrees(Rr.from_matrix(Mu[:3, :3].T @ Mc[:3, :3]).magnitude())), 3), flush=True)
 
+
+def render_pair():   # both cameras after render(): (front-left, wrist) uint8 RGB at the real image sizes
+    render()
+    fl = cv2.remap(cam.rgb(), map_x, map_y, cv2.INTER_LINEAR)
+    wr = cv2.remap(camw.rgb(), mxw, myw, cv2.INTER_LINEAR) if WRIST else None
+    return fl, wr
+
+
+POLICY = A.get("policy")
+if POLICY:
+    # ---- S10 closed loop (2026-11-30): a policy drives the arm instead of the recording ----
+    # policy=<host:port> of scripts/s10_policy_server.py (lerobot container, host network). Per 15 fps frame k: render
+    # both cameras, send the simulated joint angles + images (front-left fl_img_delay frames old, wrist wr_img_delay, the
+    # real image-vs-reading lags 2.59 / 1.25 rounded), get action k back as sim radians, and drive the arm through the
+    # same servo model as target_source=action (act_lag, act_bias_deg, grip_lag, vel_ff). Starts from the recording's
+    # frame 0 (start ramp as given), runs max_frames (default: the recording's length). The recording is not used after
+    # frame 0 except for its length and the cup position. Log schema = the replay's, plus action/state per frame.
+    import socket, struct, io
+    assert WRIST, "the policy needs the wrist camera: pass wrist_intr= and wrist_ext="
+    host, port = POLICY.rsplit(":", 1)
+    sock = socket.create_connection((host, int(port))); sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def _rx(n):
+        b = bytearray()
+        while len(b) < n:
+            c = sock.recv(n - len(b))
+            if not c:
+                raise ConnectionError("policy server closed the connection")
+            b += c
+        return bytes(b)
+
+    def ask(**arrays):
+        bio = io.BytesIO(); np.savez(bio, **arrays); data = bio.getvalue()
+        sock.sendall(struct.pack(">I", len(data)) + data)
+        n_ = struct.unpack(">I", _rx(4))[0]
+        return dict(np.load(io.BytesIO(_rx(n_)), allow_pickle=False))
+
+    LAGS = [float(v) for v in A.get("act_lag", "0").split(",")]; LAGS = LAGS * 5 if len(LAGS) == 1 else LAGS
+    BIAS = np.radians([float(v) for v in A.get("act_bias_deg", "0,0,0,0,0").split(",")])
+    GLAG = float(A.get("grip_lag", "0")); DF, DW = int(A.get("fl_img_delay", "3")), int(A.get("wr_img_delay", "1"))
+    NF = int(A.get("max_frames", "0")) or N
+    J5 = [names.index(n) for n in ("joint1", "joint2", "joint3", "joint4", "joint5")]; JG = names.index("gripper_joint_1")
+    IMGD = OUT / "model_in"; (IMGD / "front-left").mkdir(parents=True, exist_ok=True); (IMGD / "wrist").mkdir(parents=True, exist_ok=True)
+
+    def lagged(hist, tau, lags):   # value of a per-frame history at time tau - lag (frames, linear; clamped to [0, last])
+        h = np.asarray(hist, float); t_ = np.arange(len(h), dtype=float)
+        if h.ndim == 1:
+            return float(np.interp(max(tau - lags, 0.0), t_, h))
+        return np.array([np.interp(max(tau - lags[j], 0.0), t_, h[:, j]) for j in range(h.shape[1])])
+
+    RPORT = A.get("render_port")
+    if RPORT:   # images from sim/dr_render.py serve=<port> (the current DR scene), not from this script's own plain scene
+        assert POSE_LOG, "render_port needs pose_log=1"
+        INIT = OUT / "init_log.json"
+        json.dump({"log": [{"frame": 0, "link_poses": [_pose(r_) for r_ in _LINK_RP], "cup_pose": _pose(cup)}], "link_bodies": LINK_BODIES,
+                   "args": A, "bin": BIN_INFO, "cup_asset": A.get("cup_asset", "assets/paper_cup/paper_cup.usd")}, open(str(INIT) + ".tmp", "w"))
+        os.replace(str(INIT) + ".tmp", INIT)
+        import time as _time
+        for _try in range(600):   # the render server builds its scene and sets the exposure first
+            try:
+                rsock = socket.create_connection(("127.0.0.1", int(RPORT))); break
+            except OSError:
+                _time.sleep(1.0)
+        else:
+            raise ConnectionError(f"render server on {RPORT} never came up")
+        rsock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+        def _rrx(n):
+            b_ = bytearray()
+            while len(b_) < n:
+                c_ = rsock.recv(n - len(b_))
+                if not c_:
+                    raise ConnectionError("render server closed the connection")
+                b_ += c_
+            return bytes(b_)
+
+        def render_pair():   # noqa: F811 -- the remote DR scene replaces the local plain one
+            bio = io.BytesIO(); np.savez(bio, link_poses=np.array([_pose(r_) for r_ in _LINK_RP]), cup_pose=np.array(_pose(cup))); d_ = bio.getvalue()
+            rsock.sendall(struct.pack(">I", len(d_)) + d_)
+            m_ = dict(np.load(io.BytesIO(_rrx(struct.unpack(">I", _rrx(4))[0])), allow_pickle=False))
+            return m_["front-left"], m_["wrist"]
+        print("render: remote", RPORT, flush=True)
+    ask(cmd=np.array("reset"))
+    FLB, WRB, QA, GA = [], [], [], []
+    t_start = __import__("time").time()
+    for k in range(NF - 1):
+        jp = robot.get_dof_positions(); jp = np.asarray(jp.numpy() if hasattr(jp, "numpy") else jp)[0]
+        fl, wr = render_pair(); FLB.append(fl); WRB.append(wr)
+        fl_in, wr_in = FLB[max(k - DF, 0)], WRB[max(k - DW, 0)]
+        cv2.imwrite(str(IMGD / "front-left" / f"frame_{k:05d}.jpg"), cv2.cvtColor(fl_in, cv2.COLOR_RGB2BGR))
+        cv2.imwrite(str(IMGD / "wrist" / f"frame_{k:05d}.jpg"), cv2.cvtColor(wr_in, cv2.COLOR_RGB2BGR))
+        if len(FLB) > DF + 2:   # keep only what the delays need
+            FLB[k - DF - 2] = None
+        if len(WRB) > DW + 2:
+            WRB[k - DW - 2] = None
+        r = ask(cmd=np.array("step"), q=np.r_[jp[J5], jp[JG]].astype(np.float64), **{"front-left": fl_in, "wrist": wr_in})
+        QA.append(r["q_action_rad"]); GA.append(float(r["grip_rad"]))
+        qa, qb = lagged(QA, k, LAGS) + BIAS, lagged(QA, k + 1, LAGS) + BIAS
+        ga, gb = lagged(GA, k, GLAG), lagged(GA, k + 1, GLAG)
+        for s in range(SUB):
+            t = (s + 1) / SUB
+            robot.set_dof_position_targets(full(qa * (1 - t) + qb * t, ga * (1 - t) + gb * t))
+            if A.get("vel_ff", "0") == "1":
+                robot.set_dof_velocity_targets(full((qb - qa) * E["fps"], 0.0) * np.array([[1, 1, 1, 1, 1, 0, 0]], dtype=np.float32))
+            phys_step(1)
+        pos, _ = cup.get_world_poses(); pos = np.asarray(pos.numpy() if hasattr(pos, "numpy") else pos)[0]
+        jp1 = robot.get_dof_positions(); jp1 = np.asarray(jp1.numpy() if hasattr(jp1, "numpy") else jp1)[0]
+        log.append({"frame": k + 1, "cup_xyz": [float(v) for v in pos], "q_sim": [float(v) for v in jp1], "q_cmd": [float(v) for v in full(qb, gb)[0]],
+                    "obs_frame": k, "state_pos": r["state_pos"].tolist(), "action_pos": r["action_pos"].tolist()})
+        if POSE_LOG:
+            log[-1]["cup_pose"] = _pose(cup); log[-1]["link_poses"] = [_pose(r_) for r_ in _LINK_RP]
+        if k % 30 == 0:
+            print(f"CL frame {k} cup z {pos[2]:.4f} action {np.round(r['action_pos'], 1).tolist()} {__import__('time').time() - t_start:.0f}s", flush=True)
+    sock.close()
+    if RPORT:
+        rsock.close()
+    json.dump({"cand": C["name"], "dof_names": names, "log": log, "self_contacts_settle": SETTLE_SELF, "link_bodies": LINK_BODIES if POSE_LOG else None,
+               "robot_root": str(rp.GetPath()), "cup_root": str(cp.GetPath()),
+               "input_pose_source": "policy actions (closed loop) from the recording's frame 0",
+               "render_pose_source": "simulated articulation", "closed_loop": {"policy": POLICY, "fl_img_delay": DF, "wr_img_delay": DW, "frames": NF, "render": f"dr_render serve {RPORT}" if RPORT else "physics_replay plain scene (outdated look)"},
+               "gripper_target_source": "policy", "gravity_direction": gravity_direction.tolist(),
+               "wrist_near_m": float(A.get("wrist_near_m", "0.005")), "wrist_ext": A.get("wrist_ext"), "wrist_mount": WRIST_MOUNT, "render_api": RENDER_API, "args": A,
+               "cup_asset": A.get("cup_asset", "assets/paper_cup/paper_cup.usd"), "bin": BIN_INFO},
+              open(OUT / "physics_log.json", "w"))
+    z = [r_["cup_xyz"][2] for r_ in log]
+    print(f"DONE closed loop frames {len(log)} cup z start {z[0]:.4f} max {max(z):.4f} end {z[-1]:.4f} xy end {log[-1]['cup_xyz'][:2]}", flush=True)
+    app.close(); sys.exit(0)
 
 last = N - 1 if not MAXF else min(N - 1, K0 + MAXF * STRIDE)
 for k in range(K0, last):

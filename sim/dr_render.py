@@ -3,7 +3,15 @@
     /isaac-sim/python.sh sim/dr_render.py config=<dr_config.json> ep=<prep episode dir> log=<physics_log.json from
         physics_replay.py pose_log=1> object=<object USD> object_id=<id> variants=0,1 out=<render root>
         [src_root_host=<source LeRobot dataset dir on the host, for the export step>] [max_frames=0] [stride=1]
-        [override=<json merged into the sampled parameters, for tests>]
+        [override=<json merged into the sampled parameters, for tests>] [override_file=<json file, same>]
+        [serve=<port>: S10 closed loop render server, see below]
+
+serve=<port> (2026-11-30, S10 closed loop): build ONE variant's scene exactly as below, then render on request instead of
+from a finished log. sim/physics_replay.py policy=... render_port=<port> writes log=<init json> (frame 0 only: link and
+cup poses, bin, link names) after its settle, this process waits for that file, builds the scene and sets the exposure
+on frame 0, then listens on 127.0.0.1:<port>. Per request (4-byte length + .npz): link_poses (n, 7) and cup_pose (7,) in
+the physics log's [x y z qw qx qy qz]; reply: front-left and wrist uint8 RGB at the real lens sizes. No render lag here
+(the physics side delays the images); the scene parameters go to <out>/<variant dir>/manifest.json as usual.
 
 What it does, per variant (one new stage each):
 - Robot: the same asset as the replay, physics off; every link is placed at the world pose the physics replay logged
@@ -116,6 +124,13 @@ for _k, _v in json.loads(A.get("rtx", "{}")).items():   # render tests: rtx='{"/
 AP = 20.955
 
 E = json.load(open(Path(A["ep"]) / "episode.json"))
+SERVE = int(A.get("serve", "0"))
+if SERVE:   # the physics side writes its frame-0 log after the settle; wait for it
+    import time as _time
+    for _ in range(3600):
+        if Path(A["log"]).exists():
+            _time.sleep(0.5); break
+        _time.sleep(1.0)
 LOG = json.load(open(A["log"]))
 ROWS = LOG["log"]
 assert ROWS and "link_poses" in ROWS[0], "the replay was run without pose_log=1"
@@ -133,7 +148,7 @@ if int(A.get("max_frames", RC.get("max_frames", 0))):
     FRAMES = FRAMES[:int(A.get("max_frames", RC.get("max_frames", 0)))]
 if "only_frames" in A:   # 2026-11-20 debug: render just these source frames (e.g. only_frames=400,406)
     _keep = {int(x) for x in A["only_frames"].split(",")}; FRAMES = [f for f in FRAMES if f in _keep]
-LAG = float(CC.get("render_lag_frames", 0.0))
+LAG = 0.0 if SERVE else float(CC.get("render_lag_frames", 0.0))
 
 
 def M44(p):   # [x y z qw qx qy qz] -> 4x4
@@ -262,8 +277,11 @@ def kelvin_rgb(k):   # approximate blackbody colour (Tanner Helland), for the pl
     return [min(max(c, 0), 255) / 255 for c in (r, g, b)]
 
 
-def object_texture(rng, kind, out_png):
-    """texture for the cup UV layout of sim/dr_objects.py: rows 0..0.96 = outer wall (v up), 0.97..1 = inside."""
+def object_texture(rng, kind, out_png, look=None):
+    """texture for the cup UV layout of sim/dr_objects.py: rows 0..0.96 = outer wall (v up), 0.97..1 = inside.
+    kind "real_cup" (override only, 2026-11-30): the real 10/14-10/16 paper cup -- white upper wall, a dark brown band over
+    the lower band_frac of the wall (front-left 10/16 ep00 frame 0: band ~0.45 of the visible wall, colour from the same
+    crop scaled by the white wall's shading, 推論), no print; `look` = s["cup_look"] overrides base / band_frac / band_color."""
     W, H = 512, 512
     img = np.zeros((H, W, 3), np.float32)
     ap = CFG["objects"]["appearance"]
@@ -273,7 +291,12 @@ def object_texture(rng, kind, out_png):
     img[:] = base
     vrow = lambda v: int((1 - v) * (H - 1))   # noqa: E731  (image row 0 = v 1)
     params = {"kind": kind, "base": base.round(3).tolist()}
-    if kind == "printed_paper":   # a dark band at the bottom like the real cup, plus a random print
+    if kind == "real_cup":
+        lk = {"base": [0.93, 0.91, 0.86], "band_frac": 0.45, "band_color": [0.40, 0.31, 0.08], **(look or {})}
+        base = np.array(lk["base"], float); img[:] = base; bh = float(lk["band_frac"]) * 0.96
+        img[vrow(bh):vrow(0) + 1] = lk["band_color"]
+        params.update(base=base.round(3).tolist(), band_frac=lk["band_frac"], band_color=lk["band_color"])
+    elif kind == "printed_paper":   # a dark band at the bottom like the real cup, plus a random print
         bh = U(rng, ap["band_height_frac"]) * 0.96; bc = rng.uniform(0.05, 0.6, 3)
         img[vrow(bh):vrow(0) + 1] = bc; params.update(band_frac=round(bh / 0.96, 3), band_color=bc.round(3).tolist())
         for _ in range(int(rng.integers(3, 12))):   # blobs / logo-ish shapes
@@ -295,10 +318,12 @@ def object_texture(rng, kind, out_png):
                     cv2.circle(img, (int((j + 0.5) * W / n), int((i + 0.5) * vrow(0) / n)), max(2, int(W / n / 4)), tuple(map(float, c2)), -1)
         params.update(pattern=str(p), color2=c2.round(3).tolist(), n=n)
     inside = np.array(ap["inside_colors"][int(rng.integers(len(ap["inside_colors"])))]) if kind in ("printed_paper", "plain_paper") else base
+    if kind == "real_cup":
+        inside = np.array((look or {}).get("inside", [0.93, 0.91, 0.86]))
     img[:vrow(0.965)] = inside; params["inside"] = np.asarray(inside).round(3).tolist()
     img = np.clip(img + rng.normal(0, 0.015, img.shape), 0, 1)   # paper grain / print noise
     cv2.imwrite(str(out_png), (img[..., ::-1] * 255).astype(np.uint8))
-    rough, metal = {"printed_paper": (0.85, 0.0), "plain_paper": (0.9, 0.0), "plastic": (U(rng, [0.15, 0.45]), 0.0),
+    rough, metal = {"printed_paper": (0.85, 0.0), "plain_paper": (0.9, 0.0), "real_cup": (0.85, 0.0), "plastic": (U(rng, [0.15, 0.45]), 0.0),
                     "metal": (U(rng, [0.15, 0.4]), 1.0), "ceramic": (U(rng, [0.05, 0.25]), 0.0), "patterned": (U(rng, [0.3, 0.8]), 0.0)}[kind]
     params.update(roughness=round(rough, 3), metallic=metal)
     return params
@@ -507,7 +532,7 @@ def build(stage, s, vdir):
         s["object_appearance"] = bottle_look(stage, op, np.random.default_rng(s["_seed"] + 1), OBJ, vdir, s.get("bottle", {}))
     else:
         tex = vdir / "object_texture.png"
-        s["object_appearance"] = object_texture(np.random.default_rng(s["_seed"] + 1), s["object_kind"], tex)
+        s["object_appearance"] = object_texture(np.random.default_rng(s["_seed"] + 1), s["object_kind"], tex, s.get("cup_look"))
         oa = s["object_appearance"]
         bind(obj_mesh, omnipbr(stage, "/World/Looks/Obj", texture=tex, rough=oa["roughness"], metal=oa["metallic"]))
     label(op, "object")
@@ -515,7 +540,7 @@ def build(stage, s, vdir):
     # the robot's riser on the ground (no table: the ground is at the old table top)
     cx, cy = env["scene_center_xy_m"]
     riser = box_mesh(stage, "/World/Riser", (0.16, 0.17, 0.144), (BASE_XY[0] - 0.02, BASE_XY[1], 0.072 - 0.001))
-    bind(riser, omnipbr(stage, "/World/Looks/Riser", color=[0.25, 0.25, 0.27], rough=0.6))
+    bind(riser, omnipbr(stage, "/World/Looks/Riser", color=s.get("riser_color", [0.25, 0.25, 0.27]), rough=0.6))   # riser_color: override (2026-11-30)
     # the bin, exactly where the physics replay had it (its log), on its stand; outside colour random, inside = a liner
     # colour (the real one has a green bag, seen by the wrist camera at release)
     if LOG.get("bin"):
@@ -526,6 +551,8 @@ def build(stage, s, vdir):
             UsdPhysics.CollisionAPI(stage.GetPrimAtPath(q)).CreateCollisionEnabledAttr(False)   # render only
         lc = CFG.get("bin", {}).get("liner_colors", [[0.25, 0.6, 0.35]])
         outer = brng.uniform(0.15, 0.95, 3); liner = np.array(lc[int(brng.integers(len(lc)))]) + brng.normal(0, 0.04, 3)
+        if s.get("bin_colors"):   # override (2026-11-30, S10 fixed real-like scene): {"outer": rgb, "liner": rgb}
+            outer = np.array(s["bin_colors"]["outer"], float); liner = np.array(s["bin_colors"]["liner"], float)
         btex = vdir / "bin_texture.png"; bimg = np.zeros((64, 64, 3)); bimg[:] = outer; bimg[:int(64 * (1 - 0.965))] = np.clip(liner, 0, 1)
         cv2.imwrite(str(btex), (bimg[..., ::-1] * 255).astype(np.uint8))
         bind(stage.GetPrimAtPath("/World/Bin/Mesh"), omnipbr(stage, "/World/Looks/Bin", texture=btex, rough=float(brng.uniform(0.3, 0.8))))
@@ -587,6 +614,45 @@ def build(stage, s, vdir):
     return links, oop, str(camf.GetPath()), str(camw.GetPath()), meshes
 
 
+# ------------------------------------------------------------------------------------------------- serve (S10 closed loop)
+def serve_loop(links, oop, ann, vdir, s):
+    import io, socket, struct
+
+    def rx(conn, n):
+        b_ = bytearray()
+        while len(b_) < n:
+            c_ = conn.recv(n - len(b_))
+            if not c_:
+                return None
+            b_ += c_
+        return bytes(b_)
+
+    json.dump({"serve": True, "dr": {"params": {k: val for k, val in s.items() if not k.startswith("_")}, "seed": s["_seed"]},
+               "init_log": A["log"], "object_usd": A["object"]}, open(vdir / "manifest.json", "w"))
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", SERVE)); srv.listen(1)
+    print(f"RENDER READY 127.0.0.1:{SERVE}", flush=True)
+    conn, _ = srv.accept(); conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    n_req = 0
+    while True:
+        h = rx(conn, 4)
+        if h is None:
+            break
+        m = dict(np.load(io.BytesIO(rx(conn, struct.unpack(">I", h)[0])), allow_pickle=False))
+        lp = m["link_poses"]
+        for n_, op_ in links.items():
+            op_.Set(gf(M44(lp[LINK_NAMES.index(n_)])))
+        oop.Set(gf(M44(m["cup_pose"])))
+        rep.orchestrator.step(rt_subframes=int(RC["first_subframes"] if n_req == 0 else RC["subframes"]), **REP_STEP)
+        out = {}
+        for nm, (mx, my, key) in (("fl", (MX, MY, "front-left")), ("w", (MXw, MYw, "wrist"))):
+            out[key] = cv2.remap(np.ascontiguousarray(np.asarray(ann[nm][0].get_data())[..., :3]), mx, my, cv2.INTER_LINEAR)
+        bio = io.BytesIO(); np.savez(bio, **out); d_ = bio.getvalue()
+        conn.sendall(struct.pack(">I", len(d_)) + d_); n_req += 1
+    print(f"RENDER client gone after {n_req} frames", flush=True)
+    conn.close(); srv.close()
+
+
 # ------------------------------------------------------------------------------------------------- main loop
 OUT = Path(A["out"]); OUT.mkdir(parents=True, exist_ok=True)
 ep_name = Path(A["ep"]).name; oid = A["object_id"]
@@ -595,12 +661,15 @@ for v in [int(x) for x in A["variants"].split(",")]:
     seed = int(hashlib.sha256(f"{CFG['seed']}|{oid}|{E['dataset']}|{E['episode']}|{v}".encode()).hexdigest()[:8], 16)
     rng = np.random.default_rng(seed)
     vdir = OUT / f"{oid}_{ep_name}_v{v}"
-    if (vdir / "manifest.json").exists():   # done in an earlier (timed-out and retried) run
+    if (vdir / "manifest.json").exists() and not SERVE:   # done in an earlier (timed-out and retried) run; serve always rebuilds
         print("VARIANT EXISTS", vdir, flush=True); continue
     (vdir / "front-left").mkdir(parents=True, exist_ok=True); (vdir / "wrist").mkdir(exist_ok=True)
     s = sample(rng); s["_seed"] = seed
     if "override" in A:   # tests: force some sampled values, e.g. override='{"wall": {"color": [0.8, 0.8, 0.8]}}'
         s.update(json.loads(A["override"])); s["override"] = json.loads(A["override"])
+    if "override_file" in A:   # a named fixed scene, e.g. sim/dr_scene_s10_real_like.json (keys starting with _ are notes)
+        ov = {k_: v_ for k_, v_ in json.load(open(P(A["override_file"]))).items() if not k_.startswith("_")}
+        s.update(ov); s["override"] = ov; s["override_file"] = A["override_file"]
     if "overrides" in A:   # catalog runs: a JSON list, one dict per variant index
         ov = json.load(open(A["overrides"]))[v]; s.update(ov); s.setdefault("override", {}).update(ov)
     print("VARIANT START", vdir.name, json.dumps({k: val for k, val in s.items() if not k.startswith("_")}), flush=True)
@@ -617,6 +686,8 @@ for v in [int(x) for x in A["variants"].split(",")]:
         ann[nm] = (a_rgb, a_seg)
     # auto exposure: scale every light so that the front-left frame-0 mean grey lands on a sampled target
     tgt = U(rng, RC.get("brightness_target", [85, 175])); gain = 1.0
+    if s.get("exposure_target"):   # override (2026-11-30): a fixed front-left frame-0 mean grey; the draw above still happens, so other variants are unchanged
+        tgt = float(s["exposure_target"])
     lights = [p for p in stage.Traverse() if p.HasAPI(UsdLux.LightAPI) or p.IsA(UsdLux.BoundableLightBase) or p.IsA(UsdLux.NonboundableLightBase)]
     base_int = {str(p.GetPath()): p.GetAttribute("inputs:intensity").Get() for p in lights}
     for n_, op in links.items():
@@ -642,6 +713,9 @@ for v in [int(x) for x in A["variants"].split(",")]:
     zmin = min(POSE[f]["cup_pose"][2] for f in FRAMES if f in POSE)
     if zmin < -0.01:
         rejected = f"object below the ground in the replay (min z {zmin:.3f} m: replay from the old finite physics table, or a physics fault)"
+    if SERVE:
+        serve_loop(links, oop, ann, vdir, s)
+        break
     for idx, f in enumerate([] if rejected else FRAMES):
         t = f - LAG
         for n, op in links.items():
