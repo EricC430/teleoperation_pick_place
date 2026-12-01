@@ -99,7 +99,7 @@ def main():
     blur = lambda t: to_t(cv2.GaussianBlur(to_u8(t), (0, 0), 1.5))   # noqa: E731
     CONDS = ["R", "S", "SF", "SW", "F_fgS_bgR", "F_fgR_bgS", "W_fgS_bgR", "W_fgR_bgS", "Rjit", "Rblur", "Rlag"]
     dist = {c: {k: [] for k in CONDS} for c in CAMS}
-    res = {k: {"dev": [], "motion": [], "motion_R": [], "ep": [], "t": [], "approach": []} for k in CONDS}
+    res = {k: {"dev": [], "motion": [], "motion_R": [], "ep": [], "t": [], "approach": [], "err_rec": []} for k in CONDS}
     ker = np.ones((2 * a.dilate + 1, 2 * a.dilate + 1), np.uint8)
     for ep in a.episodes:
         ds = LeRobotDataset(repo_id=Path(a.real_root).name, root=a.real_root, episodes=[ep])
@@ -135,6 +135,8 @@ def main():
                 res[k]["dev"].append(float(np.abs(ch[k][:, :5] - ch["R"][:, :5]).mean()))
                 res[k]["motion"].append(float(np.abs(ch[k][N - 1, :5] - s5).sum())); res[k]["motion_R"].append(mR)
                 res[k]["ep"].append(ep); res[k]["t"].append(t); res[k]["approach"].append(t < first_close)
+                nrec = min(N, len(act) - t)   # error vs what the real robot actually did over the next N frames (arm joints, .pos)
+                res[k]["err_rec"].append(float(np.abs(ch[k][:nrec, :5] - act[t:t + nrec, :5]).mean()))
             prev = R
         print(f"ep{ep:02d} {len(frames)} frames", flush=True)
 
@@ -143,11 +145,18 @@ def main():
     for k in CONDS:
         d = np.array(res[k]["dev"]); mo = np.array(res[k]["motion"]); mR = np.array(res[k]["motion_R"]); ap = np.array(res[k]["approach"])
         mv = mR > 5
-        summary[k] = {"feat_dist_med_F": float(np.median(dist["F"][k])), "feat_ood_F": float(np.mean(np.array(dist["F"][k]) > ref["F"])),
+        tt = np.array(res[k]["t"]); er = np.array(res[k]["err_rec"]); late = tt >= N   # chunks after the first 30 frames: real images reproduce the recorded actions there (~1)
+        summary[k] = {"err_rec_med_after_first_chunk": float(np.median(er[late])), "err_rec_p90_after_first_chunk": float(np.percentile(er[late], 90)),
+                      "err_rec_med_first_chunk": float(np.median(er[~late])),
+                      "feat_dist_med_F": float(np.median(dist["F"][k])), "feat_ood_F": float(np.mean(np.array(dist["F"][k]) > ref["F"])),
                       "feat_dist_med_W": float(np.median(dist["W"][k])), "feat_ood_W": float(np.mean(np.array(dist["W"][k]) > ref["W"])),
                       "dev_med": float(np.median(d)), "dev_med_approach": float(np.median(d[ap])) if ap.any() else None,
                       "motion_ratio_med": float(np.median(mo[mv] / mR[mv])) if mv.any() else None, "n": int(len(d))}
     print(f"reference: real closed-loop feature distance p95  F {ref['F']:.4f}  W {ref['W']:.4f}   (k={a.k}, {len(idx)} training frames)")
+    print("err_rec = |predicted chunk - recorded real actions| over the next 30 frames (.pos). R = reproduction floor; the first 30 frames of an episode are reported apart because real images do NOT reproduce them")
+    print(f"{'condition':11s} {'err first':>9s} {'err after':>9s} {'p90 after':>9s} {'x R':>5s}")
+    for k, v in summary.items():
+        print(f"{k:11s} {v['err_rec_med_first_chunk']:9.2f} {v['err_rec_med_after_first_chunk']:9.2f} {v['err_rec_p90_after_first_chunk']:9.2f} {v['err_rec_med_after_first_chunk'] / summary['R']['err_rec_med_after_first_chunk']:5.1f}")
     print(f"{'condition':11s} {'F dist':>7s} {'F OOD':>6s} {'W dist':>7s} {'W OOD':>6s} {'dev':>6s} {'dev appr':>8s} {'motion':>7s}")
     for k, v in summary.items():
         print(f"{k:11s} {v['feat_dist_med_F']:7.4f} {v['feat_ood_F']:6.2f} {v['feat_dist_med_W']:7.4f} {v['feat_ood_W']:6.2f} "
