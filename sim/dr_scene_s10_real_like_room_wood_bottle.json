@@ -1,0 +1,131 @@
+{
+ "_doc": "S10 closed loop, bottle on the fork session's final scene (room + real wood table, dr_scene_s10_real_like_room_wood.json) with the bottle look and exposure of dr_scene_s10_real_like_bottle.json. Room/wood measured on the 10/16 cup session camera; the 11/17 bottle session's camera pose was not re-checked (未確認).",
+ "_ground_note": "2026-12-01 wood variant: texture cut from the real front-left median background, left part without arm shadow (scripts/s10_table_texture.py; outputs/s10_room/table_wood.png, region table_wood_region.png), flat-fielded, mirrored 2x2, sRGB as the camera saw it",
+ "_cup_note": "real_cup: white upper wall, dark brown band on the lower 0.45 (measured on the frame-0 crop); the real coffee-bean print on the white part is not reproduced",
+ "_riser_note": "light grey: from the wrist camera at HOME the real arm sits over white tissue on a metal frame; the riser box geometry itself is a guess (physics_replay.py)",
+ "_bin_note": "liner = the real green bag; outer colour not checked (未確認)",
+ "_exposure_note": "125 = mean grey of the real front-left frame 0 (11/17 18:41 bottle rollout ep17)",
+ "arm_skin": "black",
+ "object_kind": "real_cup",
+ "mode": "studio",
+ "hdri": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Assets/Skies/Studio/photo_studio_01_4k.hdr",
+ "ground": {
+  "texture": "/workspace/test_isaaclab/s10_action_track/textures/table_wood.png",
+  "tile_m": 0.4399999999999993,
+  "roughness": 0.6
+ },
+ "dome": {
+  "intensity": 1000,
+  "exposure": 0,
+  "temperature": 6000,
+  "rotation_deg": 0
+ },
+ "lights": [],
+ "sun": null,
+ "props": [],
+ "front_left_jitter": {
+  "t": [
+   0,
+   0,
+   0
+  ],
+  "r": [
+   0,
+   0,
+   0
+  ]
+ },
+ "riser_color": [
+  0.85,
+  0.85,
+  0.83
+ ],
+ "bin_colors": {
+  "outer": [
+   0.3,
+   0.3,
+   0.32
+  ],
+  "liner": [
+   0.25,
+   0.6,
+   0.35
+  ]
+ },
+ "exposure_target": 125,
+ "_room_note": "positions 已查證 to ~3 cm (corner points spread 29 mm); curtain offset off the wall, its top, pleat size and the floor height (table_top_z 0.75 is a placeholder) are guesses; colours = linear values of the median frame (lighting baked in)",
+ "room": {
+  "back_wall": {
+   "point": [
+    0.5361,
+    -0.0164
+   ],
+   "normal": [
+    -0.999,
+    0.044
+   ]
+  },
+  "side_wall": {
+   "corner": [
+    0.4964,
+    -0.9183
+   ]
+  },
+  "table": {
+   "back_right": [
+    0.5016,
+    -0.7994
+   ]
+  },
+  "table_size": [
+   3.0,
+   3.0
+  ],
+  "floor_z": -0.75,
+  "wall_height": 2.5,
+  "wall_color": [
+   0.33,
+   0.394,
+   0.41
+  ],
+  "side_wall_color": [
+   0.33,
+   0.394,
+   0.41
+  ],
+  "floor_color": [
+   0.35,
+   0.33,
+   0.3
+  ],
+  "curtain": {
+   "from_along": -0.86,
+   "to_along": -0.102,
+   "bottom_z": 0.234,
+   "top_z": 1.3,
+   "offset_m": 0.05,
+   "pleat_m": 0.12,
+   "pleat_depth_m": 0.04,
+   "color": [
+    0.07,
+    0.117,
+    0.119
+   ]
+  }
+ },
+ "bottle": {
+  "label": true,
+  "label_color": [
+   0.9,
+   0.68,
+   0.05
+  ],
+  "cap_color": [
+   0.9,
+   0.68,
+   0.05
+  ],
+  "label_height_frac": 1.0
+ },
+ "_bottle_note": "label/cap colour: 11/17 18:41 bottle rollout ep17 front-left frame 0, shaded side sRGB 0.54/0.40/0.02, scaled x1.65 like the cup band (推論)"
+}

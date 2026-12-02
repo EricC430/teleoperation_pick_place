@@ -58,6 +58,13 @@ def placements():
             for long, short in (("eval-close_", "c"), ("train_", "t"), ("eval-open_", "o")):
                 if pid.startswith(long):
                     pl[short + str(int(pid[len(long):]))] = xy
+    # bottle eval lists (2026-10-22 on) add replacement points c37-c40; only ids the campaign files lack are taken,
+    # so c1-c36 keep their campaign coordinates (docs/worklog/2026-11-15_bottle_eval_list.md)
+    for f in sorted((REPO / "configs/placements").glob("bottle_eval-close_*.csv")):
+        for r in csv.DictReader(open(f, encoding="utf-8")):
+            pid = r["placement_id"]; xy = (float(r["x_cm"]) / 100, float(r["y_cm"]) / 100)
+            for k in (pid, "c" + str(int(pid.rsplit("_", 1)[1]))):
+                pl.setdefault(k, xy)
     return pl
 
 
