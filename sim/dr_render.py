@@ -466,7 +466,12 @@ def sample(rng):
             x, y = rng.uniform(*ax), rng.uniform(*ay)
             if math.hypot(x - BASE_XY[0], y - BASE_XY[1]) > pr["keep_out_radius_m"]:
                 s["props"].append({"usd": pr["root"] + pr["usd"][int(rng.integers(len(pr["usd"])))], "max_size_m": pr.get("max_size_m", 0.6), "shrink_to_fit": pr.get("shrink_to_fit", False), "xy": [x, y], "yaw_deg": float(rng.uniform(0, 360))}); break
-    s["front_left_jitter"] = {"t": rng.normal(0, CC.get("front_left_jitter_m", 0.0), 3).tolist(), "r": rng.normal(0, CC.get("front_left_jitter_rad", 0.0), 3).tolist()}
+    # 2026-12-03: optional per-axis clip at k sigma (front_left_jitter_clip_sigma); absent = unclipped (old behaviour, same draws)
+    jt, jr, jk = CC.get("front_left_jitter_m", 0.0), CC.get("front_left_jitter_rad", 0.0), CC.get("front_left_jitter_clip_sigma")
+    t_, r_ = rng.normal(0, jt, 3), rng.normal(0, jr, 3)
+    if jk:
+        t_, r_ = np.clip(t_, -jk * jt, jk * jt), np.clip(r_, -jk * jr, jk * jr)
+    s["front_left_jitter"] = {"t": t_.tolist(), "r": r_.tolist()}
     return s
 
 
