@@ -35,6 +35,7 @@ def main():
     p.add_argument("--dataset-root", required=True)
     p.add_argument("--coeff", type=float, default=-0.01)
     p.add_argument("--episodes", type=int, nargs="*", default=None, help="default: all")
+    p.add_argument("--lag", type=int, default=0, help="feed the images of frame t-LAG with the state of frame t (scale: a stale image)")
     p.add_argument("--close-below", type=float, default=54.0)
     p.add_argument("--out", required=True)
     a = p.parse_args()
@@ -51,16 +52,18 @@ def main():
     repo_id = Path(a.dataset_root).name
     n_eps = LeRobotDataset(repo_id=repo_id, root=a.dataset_root).meta.total_episodes
     eps = a.episodes if a.episodes else list(range(n_eps))
-    result = {"checkpoint": str(ck), "coeff": a.coeff, "episodes": {}}
+    result = {"checkpoint": str(ck), "coeff": a.coeff, "lag": a.lag, "episodes": {}}
     for ep in eps:
         ds = LeRobotDataset(repo_id=repo_id, root=a.dataset_root, episodes=[ep])
         T = len(ds)
         policy.reset()
         out, rec = [], []
+        items = [ds[i] for i in range(T)] if a.lag else None
         for i in range(T):
-            it = ds[i]
-            batch = {"observation.state": it["observation.state"].unsqueeze(0), FL: it[FL].unsqueeze(0),
-                     WR: it[WR].unsqueeze(0), "task": [it.get("task", "")]}
+            it = ds[i] if items is None else items[i]
+            im = it if items is None else items[max(i - a.lag, 0)]
+            batch = {"observation.state": it["observation.state"].unsqueeze(0), FL: im[FL].unsqueeze(0),
+                     WR: im[WR].unsqueeze(0), "task": [it.get("task", "")]}
             with torch.no_grad():
                 act = post(policy.select_action(pre(batch)))
             out.append(act[0].float().cpu().numpy())
