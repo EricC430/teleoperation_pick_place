@@ -12,7 +12,7 @@
 10,plastic_bottle,stand,c13,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,,,,,
 11,plastic_bottle,stand,c14,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim,,,,,,瞄的太左邊
 12,plastic_bottle,stand,c15,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,pushed_away,,,,,,撞倒物體
-13,plastic_bottle,stand,c16,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled,,,,,,第三視角看不到物體所以手臂沒動
+13,plastic_bottle,stand,c16,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled;timeout,,,,,,第三視角看不到物體所以手臂沒動
 14,plastic_bottle,stand,c17,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim,,,,,,夾太上面
 15,plastic_bottle,stand,c18,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim,,,,,,夾太前面
 16,plastic_bottle,stand,c19,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,,,,,夾瓶蓋，這麼遠我記得沒有在夾瓶蓋吧?
