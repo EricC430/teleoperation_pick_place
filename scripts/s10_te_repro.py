@@ -36,6 +36,9 @@ def main():
     p.add_argument("--coeff", type=float, default=-0.01)
     p.add_argument("--episodes", type=int, nargs="*", default=None, help="default: all")
     p.add_argument("--lag", type=int, default=0, help="feed the images of frame t-LAG with the state of frame t (scale: a stale image)")
+    p.add_argument("--sim-render", default=None, help="1b condition B: dir with bottle_ref_cl_epNN_v0/{front-left,wrist}/frame_%%05d.jpg (dr_render of a physics replay that tracks the REAL state); both cameras come from it")
+    p.add_argument("--fl-delay", type=int, default=3, help="sim frame t-FL_DELAY is the front-left image of frame t (the closed loop's delay, worklog 2026-11-30)")
+    p.add_argument("--wr-delay", type=int, default=1)
     p.add_argument("--close-below", type=float, default=54.0)
     p.add_argument("--out", required=True)
     a = p.parse_args()
@@ -52,18 +55,28 @@ def main():
     repo_id = Path(a.dataset_root).name
     n_eps = LeRobotDataset(repo_id=repo_id, root=a.dataset_root).meta.total_episodes
     eps = a.episodes if a.episodes else list(range(n_eps))
-    result = {"checkpoint": str(ck), "coeff": a.coeff, "lag": a.lag, "episodes": {}}
+    result = {"checkpoint": str(ck), "coeff": a.coeff, "lag": a.lag, "sim_render": a.sim_render, "episodes": {}}
     for ep in eps:
         ds = LeRobotDataset(repo_id=repo_id, root=a.dataset_root, episodes=[ep])
         T = len(ds)
         policy.reset()
         out, rec = [], []
         items = [ds[i] for i in range(T)] if a.lag else None
+        if a.sim_render:
+            import numpy as _np
+            from PIL import Image as _I
+            sd = Path(a.sim_render) / f"bottle_ref_cl_ep{ep:02d}_v0"
+            def _jpg(pth):
+                return torch.from_numpy(_np.asarray(_I.open(pth).convert("RGB"), dtype=_np.float32) / 255.0).permute(2, 0, 1).contiguous()
         for i in range(T):
             it = ds[i] if items is None else items[i]
             im = it if items is None else items[max(i - a.lag, 0)]
-            batch = {"observation.state": it["observation.state"].unsqueeze(0), FL: im[FL].unsqueeze(0),
-                     WR: im[WR].unsqueeze(0), "task": [it.get("task", "")]}
+            fl_img, wr_img = im[FL], im[WR]
+            if a.sim_render:
+                fl_img = _jpg(sd / "front-left" / f"frame_{max(i - a.fl_delay, 0):05d}.jpg")
+                wr_img = _jpg(sd / "wrist" / f"frame_{max(i - a.wr_delay, 0):05d}.jpg")
+            batch = {"observation.state": it["observation.state"].unsqueeze(0), FL: fl_img.unsqueeze(0),
+                     WR: wr_img.unsqueeze(0), "task": [it.get("task", "")]}
             with torch.no_grad():
                 act = post(policy.select_action(pre(batch)))
             out.append(act[0].float().cpu().numpy())
