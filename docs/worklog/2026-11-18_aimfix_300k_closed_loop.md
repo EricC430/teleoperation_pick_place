@@ -13,7 +13,7 @@
 | 推論 | TE：`n_action_steps=1`、coeff −0.01；寶特瓶 45 s／集、紙杯 30 s／集 `[已查證：config record cli overrides]` |
 | config | 寶特瓶 `configs/rollout_omx_aimfix_300k_te-001_plastic_bottle_eval.yaml`，record `__dc913a16`（第一段）＋`__e87dc54e`（`--resume`，22 集）；紙杯 `configs/rollout_omx_aimfix_300k_te-001_paper_cup_eval.yaml`，record `__a5ebf82a`＋`__1666e0be`（`--resume`，31 集） |
 | 清單 | 寶特瓶 v4（`configs/placements/bottle_eval-close_20261115.csv`，範本 `plastic_bottle_A1_v4`）；紙杯 c1–c36（`campA_136sym_20260908_20260908_eval-close.csv`，範本 `paper_cup_A1`） |
-| 資料 | 寶特瓶 `D:\hf\lerobot\ericc430\rollout_omx_aimfix28_twoobj10_300k_nas1_te-001_plastic_bottle_20261118_141713`（36 集、13722 幀）；紙杯 `..._300k_nas1_te-001_30s_paper_cup_20261118_153802`（36 集、9415 幀）。CSV 同名在 `episode_meta/`。都還沒上 Hub |
+| 資料 | 寶特瓶 `D:\hf\lerobot\ericc430\rollout_omx_aimfix28_twoobj10_300k_nas1_te-001_plastic_bottle_20261118_141713`（36 集、13722 幀）；紙杯 `..._300k_nas1_te-001_30s_paper_cup_20261118_153802`（36 集、9415 幀）。CSV 同名在 `episode_meta/`。兩場 2026-12-05 上傳 Hub（`ericc430/` 同名，private，tag `v3.0`，檔案數與本機相符）；同日 20:13／20:17 的 `75s_twoobj` 試跑（1＋4 集）不上傳 |
 | 環境 | 宿舍大燈＋檯燈＋窗簾拉上、木質桌面（兩場相同，同 11/17） |
 
 repo 名用 11/18 定的短名（`rollout_omx_aimfix28_twoobj10_...`，Hub 名稱上限 96 字元），本機名與 Hub 名一致。

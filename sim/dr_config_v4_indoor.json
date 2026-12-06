@@ -1,0 +1,1109 @@
+{
+ "_doc": "Domain-randomized sim replay collection (docs/specs/S9_sim_dr_collect.md). Read by scripts/dr_collect.py, sim/dr_objects.py, sim/dr_render.py. URLs are the Isaac Sim 5.1 asset server; the container caches what it fetches.",
+ "seed": 20261031,
+ "variants_per_replay": 2,
+ "variants_by_r": {
+  "_doc": "2026-12-07 EricC430: distance-balanced training data; variants per replay by the placement r (cm about the pan axis, frozen placement lists): extreme near r < 21.5 (c31-c36 class, special cap grasp) 6, near 21.5-25 and mid 25-32 4, far >= 32 2. Overrides variants_per_replay (scripts/dr_collect.py variants_for).",
+  "edges_cm": [
+   21.5,
+   25,
+   32
+  ],
+  "n": [
+   6,
+   4,
+   4,
+   2
+  ],
+  "lists": {
+   "train": "configs/placements/campA_136sym_20260908_20260908_train.csv",
+   "eval-close": "configs/placements/campA_136sym_20260908_20260908_eval-close.csv",
+   "eval-open": "configs/placements/campA_136sym_20260908_20260908_eval-open.csv"
+  }
+ },
+ "physics_replay": {
+  "intr": "calibration/2026-10-07_camera_intrinsics_front-left.json",
+  "ext": "calibration/2026-10-14_camera_extrinsics_front-left.json",
+  "expected_config": "sim/dr_expected_config.json",
+  "extra": {
+   "selfcol": "1",
+   "finger_coll": "sdf",
+   "finger_links": "link0,link1,link2,link3,link4,link5,link6,link7",
+   "phys_hz": "480",
+   "start_ramp_steps": "300"
+  },
+  "_extra_note": "self-collision on, SDF colliders on every robot link (= physics_replay.py defaults since 2026-10-31): 10-14 closed loop 28/30 real successes lifted, 1/6 real misses lifted (docs/worklog/2026-10-31_sim_dr_pipeline.md)",
+  "_phys_hz_note": "480 Hz since 2026-11-01: at 120 Hz the fingers go through the 1 mm cup wall in every tested replay (sim/penetration.py); 240 Hz in 2 of 5; 480 Hz in 0 of 5 (docs/worklog/2026-10-31_sim_dr_pipeline.md). ~4x slower."
+ },
+ "cameras": {
+  "front_left_intr": "calibration/2026-10-07_camera_intrinsics_front-left.json",
+  "front_left_ext": "calibration/2026-10-14_camera_extrinsics_front-left.json",
+  "wrist_intr": "calibration/2026-10-07_camera_intrinsics_wrist.json",
+  "wrist_ext": "calibration/2026-10-30_camera_extrinsics_wrist_cad_lens.json",
+  "front_left_jitter_m": 0.01,
+  "front_left_jitter_rad": 0.0262,
+  "wrist_near_m": 0.0002,
+  "_near_note": "2026-11-21: was the default 0.005. The wrist lens sits 0.4-3 mm from the bottle shell / 3 mm above the cap top in grasps, so a 5 mm near plane cut the cap and shoulder away. 1 mm still clipped ~52% of an opaque-shell view (rec ep09 f400); 0.2 mm clipped none (outputs/bottle_demo_penetration/cap/op1_near_sweep.jpg). A real pinhole camera has no near plane.",
+  "render_lag_frames": 0.0,
+  "_lag_note": "the real image lags the joint reading by ~0.75 frame (docs/worklog/2026-10-31_wrist_cup_offset.md section 6); 0 = render the pose of the same frame",
+  "front_left_jitter_clip_sigma": 2,
+  "front_left_pose": {
+   "_doc": "2026-12-07 EricC430: wide front-left pose randomization for the cart mount (may sit 15-20 cm off, higher, other orientation); replaces front_left_jitter_* when present. Position = calibrated + uniform box; optical axis uniform in a cone around the workspace centre; roll = calibrated roll +-10 deg; accepted only if every object placement has some part of the bottle in the image (EricC430: some part is enough; c16 left out, it is to be excluded anyway), the camera is not over the arm workspace in plan view (keep_out hull = placements + 5 cm, Claude's choice) and not below min_z_m. sim/dr_render.py sample_fl_pose. Points = the 58 train placements of the 4 replayed bottle batches + v4 eval list (bottle_eval-close_20261115) without c16.",
+   "translate_lo_m": [
+    -0.2,
+    -0.2,
+    -0.05
+   ],
+   "translate_hi_m": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "cone_half_angle_deg": 60,
+   "roll_deg": 10,
+   "min_z_m": 0.05,
+   "margin_px": 0,
+   "max_tries": 5000,
+   "object_height_m": 0.23,
+   "object_radius_m": 0.035,
+   "object_points_xy_m": [
+    [
+     0.2704,
+     -0.0644
+    ],
+    [
+     0.308,
+     -0.1928
+    ],
+    [
+     0.1681,
+     -0.3145
+    ],
+    [
+     0.2382,
+     0.1266
+    ],
+    [
+     0.2462,
+     0.0087
+    ],
+    [
+     0.202,
+     0.1741
+    ],
+    [
+     0.2979,
+     0.0008
+    ],
+    [
+     0.2753,
+     -0.1172
+    ],
+    [
+     0.3669,
+     -0.0045
+    ],
+    [
+     0.2894,
+     -0.2172
+    ],
+    [
+     0.2197,
+     -0.0741
+    ],
+    [
+     0.2964,
+     0.0485
+    ],
+    [
+     0.273,
+     0.0795
+    ],
+    [
+     0.1481,
+     0.2641
+    ],
+    [
+     0.3421,
+     0.0376
+    ],
+    [
+     0.2385,
+     -0.1144
+    ],
+    [
+     0.2021,
+     0.212
+    ],
+    [
+     0.2878,
+     0.1358
+    ],
+    [
+     0.3652,
+     -0.0624
+    ],
+    [
+     0.3464,
+     -0.0935
+    ],
+    [
+     0.2572,
+     -0.0414
+    ],
+    [
+     0.3668,
+     0.0564
+    ],
+    [
+     0.2532,
+     -0.2169
+    ],
+    [
+     0.323,
+     -0.0755
+    ],
+    [
+     0.2317,
+     0.236
+    ],
+    [
+     0.2336,
+     0.1857
+    ],
+    [
+     0.1596,
+     -0.1627
+    ],
+    [
+     0.2172,
+     -0.1582
+    ],
+    [
+     0.3108,
+     0.094
+    ],
+    [
+     0.3303,
+     0.1781
+    ],
+    [
+     0.1774,
+     0.2721
+    ],
+    [
+     0.2634,
+     0.1927
+    ],
+    [
+     0.197,
+     -0.2082
+    ],
+    [
+     0.3436,
+     0.0992
+    ],
+    [
+     0.2038,
+     -0.2737
+    ],
+    [
+     0.1416,
+     -0.2891
+    ],
+    [
+     0.1248,
+     -0.2631
+    ],
+    [
+     0.3278,
+     0.0093
+    ],
+    [
+     0.222,
+     0.0207
+    ],
+    [
+     0.3229,
+     -0.1082
+    ],
+    [
+     0.1584,
+     0.1779
+    ],
+    [
+     0.2378,
+     -0.1422
+    ],
+    [
+     0.2741,
+     0.234
+    ],
+    [
+     0.2993,
+     -0.1633
+    ],
+    [
+     0.2244,
+     -0.2922
+    ],
+    [
+     0.2398,
+     0.2899
+    ],
+    [
+     0.2351,
+     0.0708
+    ],
+    [
+     0.2378,
+     0.1489
+    ],
+    [
+     0.2,
+     -0.03
+    ],
+    [
+     0.19,
+     0.06
+    ],
+    [
+     0.18,
+     0.01
+    ],
+    [
+     0.16,
+     -0.06
+    ],
+    [
+     0.14,
+     -0.02
+    ],
+    [
+     0.12,
+     0.04
+    ],
+    [
+     0.16,
+     0.1
+    ],
+    [
+     0.13,
+     0.16
+    ],
+    [
+     0.12,
+     -0.08
+    ],
+    [
+     0.13,
+     -0.137
+    ],
+    [
+     0.2415,
+     -0.0238
+    ],
+    [
+     0.2767,
+     -0.2363
+    ],
+    [
+     0.21,
+     0.2353
+    ],
+    [
+     0.2984,
+     -0.0569
+    ],
+    [
+     0.2548,
+     0.2617
+    ],
+    [
+     0.1656,
+     -0.277
+    ],
+    [
+     0.3419,
+     -0.0682
+    ],
+    [
+     0.1391,
+     0.2147
+    ],
+    [
+     0.3108,
+     -0.1437
+    ],
+    [
+     0.2633,
+     0.1635
+    ],
+    [
+     0.3141,
+     0.1349
+    ],
+    [
+     0.1867,
+     0.1309
+    ],
+    [
+     0.3124,
+     0.0637
+    ],
+    [
+     0.1117,
+     -0.2284
+    ],
+    [
+     0.2592,
+     0.0383
+    ],
+    [
+     0.3501,
+     0.131
+    ],
+    [
+     0.2451,
+     -0.1622
+    ],
+    [
+     0.2494,
+     0.1097
+    ],
+    [
+     0.2221,
+     -0.2012
+    ],
+    [
+     0.1771,
+     -0.1969
+    ],
+    [
+     0.252,
+     -0.0806
+    ],
+    [
+     0.1776,
+     0.2223
+    ],
+    [
+     0.3022,
+     0.216
+    ],
+    [
+     0.1746,
+     0.2427
+    ],
+    [
+     0.201,
+     -0.114
+    ],
+    [
+     0.16,
+     -0.05
+    ],
+    [
+     0.21,
+     0.03
+    ],
+    [
+     0.13,
+     0.0
+    ],
+    [
+     0.17,
+     0.06
+    ],
+    [
+     0.14,
+     0.09
+    ],
+    [
+     0.12,
+     -0.13
+    ],
+    [
+     0.2816,
+     -0.1985
+    ],
+    [
+     0.3433,
+     -0.1534
+    ],
+    [
+     0.2051,
+     -0.3151
+    ],
+    [
+     0.3557,
+     0.0121
+    ]
+   ],
+   "keep_out_hull_xy_m": [
+    [
+     0.07,
+     0.04
+    ],
+    [
+     0.0617,
+     -0.2284
+    ],
+    [
+     0.0684,
+     -0.2534
+    ],
+    [
+     0.0815,
+     -0.2881
+    ],
+    [
+     0.0983,
+     -0.3141
+    ],
+    [
+     0.1166,
+     -0.3324
+    ],
+    [
+     0.1431,
+     -0.3578
+    ],
+    [
+     0.1681,
+     -0.3645
+    ],
+    [
+     0.2051,
+     -0.3651
+    ],
+    [
+     0.2301,
+     -0.3584
+    ],
+    [
+     0.2484,
+     -0.3401
+    ],
+    [
+     0.32,
+     -0.2613
+    ],
+    [
+     0.3866,
+     -0.1784
+    ],
+    [
+     0.3933,
+     -0.1534
+    ],
+    [
+     0.4152,
+     -0.0624
+    ],
+    [
+     0.4169,
+     -0.0045
+    ],
+    [
+     0.4168,
+     0.0564
+    ],
+    [
+     0.4001,
+     0.131
+    ],
+    [
+     0.3934,
+     0.156
+    ],
+    [
+     0.3736,
+     0.2031
+    ],
+    [
+     0.3455,
+     0.241
+    ],
+    [
+     0.2831,
+     0.3149
+    ],
+    [
+     0.2648,
+     0.3332
+    ],
+    [
+     0.2398,
+     0.3399
+    ],
+    [
+     0.2148,
+     0.3332
+    ],
+    [
+     0.1231,
+     0.3074
+    ],
+    [
+     0.1048,
+     0.2891
+    ],
+    [
+     0.0981,
+     0.2641
+    ],
+    [
+     0.0891,
+     0.2147
+    ],
+    [
+     0.08,
+     0.16
+    ]
+   ],
+   "min_visible_frac": 0.2,
+   "pitch_down_deg": [
+    5,
+    45
+   ],
+   "_doc_2026_12_07b": "EricC430 after the first preview: tighten. Every placement (but c16) must show part of the bottle: >= 20 % of the points sampled on it (axis + rim, 7 heights) inside the real image (lens distortion included) and not behind the riser (the calibrated camera has >= 24 % for every placement). Less looking at the ceiling / floor: optical axis 5-45 deg below the horizon (calibrated 19.3). Claude's numbers, to be checked on the preview.",
+   "min_dist_object_m": 0.07,
+   "min_dist_arm_m": 0.07,
+   "arm_occludes": true,
+   "arm_points_per_link": 3000,
+   "arm_stride": 3,
+   "_doc_2026_12_07c": "EricC430: camera >= 7 cm from every placement's bottle surface and from the arm (every 3rd logged replay pose of the episode, link surfaces sampled 3000 points per link from links.npz), and the HOME arm (first replay pose) must not hide ALL of a placement's points (EricC430: not completely hidden by the arm; the 20 % rule is without the arm) (depth splat, 4 px cells, 1 cm tolerance). Needs links=<links.npz> (dr_collect passes the work dir's)."
+  }
+ },
+ "render": {
+  "_bottle_kit_args_doc": "2026-11-14 (Boyu + Claude): bottles render in RTX Real-Time 2.0. The legacy real-time mode (Isaac Sim 5.1 default) draws the OmniGlass PET black at the bottom and inside the label top; Real-Time 2.0 removes the bottom one at about the same speed (40 frames: 31 s vs 32 s); path tracing removes both but is 6-7x slower (Boyu: not worth it). Cups have no glass and stay on the legacy mode.",
+  "bottle_kit_args": "--/persistent/rtx/modes/rt2/enabled=true",
+  "subframes": 4,
+  "first_subframes": 32,
+  "jpeg_quality": 95,
+  "stride": 1,
+  "max_frames": 0,
+  "brightness_target": [
+   100,
+   170
+  ],
+  "brightness_iters": 6,
+  "_brightness_note": "auto exposure: every light is scaled until the front-left frame-0 mean grey lands on a target drawn from this range (real 10/14 front-left: p10/p50/p90 129/138/142; wrist 97/126/154). 2026-10-31 without it: 90-216, one studio variant 52% saturated | 2026-11-05: measured on a neutral mid-grey ground (a dark ground now stays dark); range raised 80-160 -> 100-170 because dark grounds pulled frames to ~60"
+ },
+ "objects": {
+  "_doc": "geometry = physics-relevant variants (each one is validated by its own physics replay); appearance = visual only",
+  "bottle_appearance": {
+   "_doc": "2026-11-13 (EricC430 + Boyu, after D033): look of 'shape': 'bottle' objects in sim/dr_render.py instead of the cup kinds below. PET part clear or lightly tinted; cap always opaque; label sleeve with label_prob, otherwise a fully clear bottle (allowed on purpose). Empty bottles only (no liquid: the real ones are empty). The real 御茶園 590 ml has a full-wrap yellow label, clear shoulder, yellow cap (docs/worklog/2026-11-11_bottle_model.md); its label height was not measured. pet_material 'glass' = OmniGlass thin_walled on the closed PET surface, 'pbr_opacity' = OmniPBR with opacity (no refraction): which one looks right is 未確認 until rendered on the 4090. pet_ior 1.57 = typical PET (推論, not measured).",
+   "pet_material": "glass",
+   "pet_material_labelled": "pbr_opacity",
+   "_doc_2026_11_14": "2026-11-14 (Boyu + Claude): PET colorless only (Boyu: an empty clear bottle has no colour; a tinted glass PET looked like a coloured glass bottle or one with liquid), was clear / clear / light blue / light green with jitter 0.02. pet_fast_refraction_shadow sets primvars:enableFastRefractionShadow on the PET: with an ordinary shadow the PET shadowed like an opaque solid (dark foot below the label, black bottle shadow); with it the foot is see-through and the shadow is light (RT 2.0, cl_ep00 v3, outputs/bottle_look_test/diag_wrist_shadow.jpg). pet_material_labelled (Boyu + EricC430, 2026-11-14): a labelled bottle uses pbr_opacity (opacity pbr_opacity), a fully clear one stays glass; with glass the inside of a labelled bottle seen from the wrist camera renders black in Real-Time 2.0 (the real one is bright), pbr_opacity makes it grey and the PET slightly milky from the front.",
+   "pet_tints": [
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "pet_tint_jitter": 0.0,
+   "pet_fast_refraction_shadow": true,
+   "pet_roughness": [
+    0.0,
+    0.05
+   ],
+   "pet_ior": 1.57,
+   "pbr_opacity": 0.15,
+   "cap_colors": [
+    [
+     0.95,
+     0.8,
+     0.1
+    ],
+    [
+     0.95,
+     0.95,
+     0.95
+    ],
+    [
+     0.1,
+     0.3,
+     0.8
+    ],
+    [
+     0.8,
+     0.1,
+     0.1
+    ],
+    [
+     0.1,
+     0.55,
+     0.2
+    ],
+    [
+     0.1,
+     0.1,
+     0.1
+    ]
+   ],
+   "cap_random_prob": 0.3,
+   "cap_roughness": [
+    0.3,
+    0.6
+   ],
+   "label_prob": 0.85,
+   "label_zone_frac": [
+    0.03,
+    1.0
+   ],
+   "label_height_frac": [
+    0.25,
+    1.0
+   ],
+   "label_roughness": [
+    0.3,
+    0.7
+   ]
+  },
+  "geometry": [
+   {
+    "id": "cup_ref",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.093,
+    "wall": 0.001,
+    "mass": 0.012,
+    "mu_s": 1.2,
+    "mu_d": 0.9,
+    "_note": "= assets/paper_cup/paper_cup.usd (checked in objects.json)"
+   },
+   {
+    "id": "cup_narrow",
+    "top_dia": 0.07,
+    "bot_dia": 0.047,
+    "height": 0.088,
+    "wall": 0.001,
+    "mass": 0.01,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_wide",
+    "top_dia": 0.08,
+    "bot_dia": 0.053,
+    "height": 0.098,
+    "wall": 0.001,
+    "mass": 0.014,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_tall",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.105,
+    "wall": 0.001,
+    "mass": 0.013,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_short",
+    "top_dia": 0.075,
+    "bot_dia": 0.052,
+    "height": 0.08,
+    "wall": 0.001,
+    "mass": 0.01,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_heavy",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.093,
+    "wall": 0.001,
+    "mass": 0.03,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_plastic",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.093,
+    "wall": 0.001,
+    "mass": 0.008,
+    "mu_s": 0.6,
+    "mu_d": 0.45
+   },
+   {
+    "id": "tumbler",
+    "top_dia": 0.072,
+    "bot_dia": 0.062,
+    "height": 0.09,
+    "wall": 0.0015,
+    "mass": 0.02,
+    "mu_s": 0.8,
+    "mu_d": 0.6
+   }
+  ],
+  "appearance": {
+   "kinds": {
+    "printed_paper": 0.35,
+    "plain_paper": 0.15,
+    "plastic": 0.2,
+    "metal": 0.1,
+    "ceramic": 0.1,
+    "patterned": 0.1
+   },
+   "band_height_frac": [
+    0.15,
+    0.45
+   ],
+   "inside_colors": [
+    [
+     0.95,
+     0.94,
+     0.9
+    ],
+    [
+     0.9,
+     0.9,
+     0.9
+    ],
+    [
+     0.85,
+     0.75,
+     0.6
+    ]
+   ]
+  }
+ },
+ "arm": {
+  "skins": {
+   "black": 0.7,
+   "asset": 0.3
+  },
+  "black_material": "assets/omx_f/omx_f_material_override.usda"
+ },
+ "environment": {
+  "modes": {
+   "outdoor": 0.5,
+   "indoor": 0.4,
+   "studio": 0.1
+  },
+  "skies": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Assets/Skies/",
+  "hdri": {
+   "outdoor": [
+    "Clear/noon_grass_4k.hdr",
+    "Clear/kloppenheim_02_4k.hdr",
+    "Clear/qwantani_4k.hdr",
+    "Clear/syferfontein_18d_clear_4k.hdr",
+    "Clear/white_cliff_top_4k.hdr",
+    "Cloudy/abandoned_parking_4k.hdr",
+    "Cloudy/lakeside_4k.hdr",
+    "Cloudy/kloofendal_48d_partly_cloudy_4k.hdr",
+    "Clear/venice_sunset_4k.hdr",
+    "Evening/evening_road_01_4k.hdr",
+    "Clear/mealie_road_4k.hdr",
+    "Cloudy/champagne_castle_1_4k.hdr",
+    "Cloudy/table_mountain_1_4k.hdr",
+    "Clear/sunflowers_4k.hdr"
+   ],
+   "studio": [
+    "Studio/photo_studio_01_4k.hdr",
+    "Studio/studio_small_05_4k.hdr",
+    "Studio/studio_small_07_4k.hdr",
+    "Indoor/studio_small_04_4k.hdr"
+   ],
+   "indoor": [
+    "Indoor/ZetoCG_com_WarehouseInterior2b.hdr",
+    "Indoor/ZetoCGcom_ExhibitionHall_Interior1.hdr",
+    "Indoor/autoshop_01_4k.hdr",
+    "Indoor/bathroom_4k.hdr",
+    "Indoor/carpentry_shop_01_4k.hdr",
+    "Indoor/en_suite_4k.hdr",
+    "Indoor/entrance_hall_4k.hdr",
+    "Indoor/hospital_room_4k.hdr",
+    "Indoor/old_bus_depot_4k.hdr",
+    "Indoor/small_empty_house_4k.hdr",
+    "Indoor/surgery_4k.hdr",
+    "Indoor/lebombo_4k.hdr"
+   ]
+  },
+  "materials": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Materials/Base/",
+  "props": {
+   "count": [
+    0,
+    4
+   ],
+   "root": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Props/",
+   "usd": [
+    "KLT_Bin/small_KLT.usd",
+    "YCB/Axis_Aligned/003_cracker_box.usd",
+    "YCB/Axis_Aligned/004_sugar_box.usd",
+    "YCB/Axis_Aligned/006_mustard_bottle.usd",
+    "YCB/Axis_Aligned/021_bleach_cleanser.usd",
+    "YCB/Axis_Aligned/035_power_drill.usd"
+   ],
+   "_excluded": "Mugs/SM_Mug_A2.usd, Mugs/SM_Mug_C1.usd: either one alone turns the whole frame black (2026-10-31, probably a NaN from its material)",
+   "keep_out_radius_m": 0.52,
+   "_note": "studio: visual only, indoor-ish props. outdoor (2026-11-05, EricC: deployment is outdoors, no walls): vegetation, rocks, planters, path lights, bollards, fencing from the NVIDIA/Isaac asset library; same rules (ground, not collidable, outside keep-out radius). Occlusion of the object is not checked.",
+   "area_x_m": [
+    -0.6,
+    1.3
+   ],
+   "area_y_m": [
+    -1.0,
+    1.0
+   ],
+   "outdoor": {
+    "root": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Assets/",
+    "count": [
+     2,
+     7
+    ],
+    "keep_out_radius_m": 0.8,
+    "max_size_m": 1.5,
+    "area_x_m": [
+     -2.0,
+     2.8
+    ],
+    "area_y_m": [
+     -2.4,
+     2.4
+    ],
+    "usd": [
+     "Vegetation/Shrub/Boxwood.usd",
+     "Vegetation/Shrub/Holly.usd",
+     "Vegetation/Shrub/Juniper.usd",
+     "Vegetation/Shrub/Privet.usd",
+     "Vegetation/Shrub/Yew.usd",
+     "Vegetation/Shrub/Forsythia.usd",
+     "Vegetation/Shrub/Pampas_Grass.usd",
+     "Vegetation/Shrub/Switchgrass.usd",
+     "Vegetation/Shrub/Fountain_Grass_Tall.usd",
+     "Vegetation/Shrub/Grass_Short_A.usd",
+     "Vegetation/Shrub/Grass_Trimmed_A.usd",
+     "Vegetation/Rocks/rock_small_01.usda",
+     "Vegetation/Rocks/rock_small_05.usda",
+     "Vegetation/Rocks/rock_small_09.usda",
+     "Vegetation/Rocks/rock_small_13.usda",
+     "Vegetation/Leaves/maple.usd",
+     "Vegetation/Leaves/oak_1.usd",
+     "Vegetation/Debris/oakfall1.usd",
+     "Vegetation/Debris/maplefall1.usd",
+     "ArchVis/Residential/Outdoors/Planters/GardenPlanter_Medium.usd",
+     "ArchVis/Residential/Outdoors/Planters/SquareGardenPlanter_Long.usd",
+     "ArchVis/Residential/Outdoors/Planters/Fluted_Large.usd",
+     "ArchVis/Residential/Outdoors/Lighting/CircularBollard.usd",
+     "ArchVis/Residential/Outdoors/Lighting/SquareBollard.usd",
+     "ArchVis/Residential/Outdoors/Lighting/3-TierPathLight.usd",
+     "ArchVis/Industrial/Railing/MetalFencing_A1.usd"
+    ],
+    "shrink_to_fit": true,
+    "_excluded": "Vegetation/Shrub/Hydrangea.usd: its Pine_bark.mdl is missing from the asset library (404, checked 2026-11-05); the other 26 assets' materials all resolve"
+   }
+  },
+  "ground_materials": {
+   "outdoor": [
+    "Masonry/Brick_Pavers.mdl",
+    "Masonry/Brick_Pavers.mdl",
+    "Stone/Retaining_Block.mdl",
+    "Masonry/Concrete_Block.mdl",
+    "Natural/Asphalt.mdl",
+    "Natural/Asphalt.mdl",
+    "Masonry/Concrete_Rough.mdl",
+    "Masonry/Concrete_Smooth.mdl",
+    "Masonry/Concrete_Formed.mdl",
+    "Masonry/Concrete_Polished.mdl",
+    "Natural/Grass_Cut.mdl",
+    "Natural/Grass_Cut.mdl",
+    "Natural/Grass_Countryside.mdl",
+    "Natural/Grass_Winter.mdl",
+    "Stone/Terrazzo.mdl",
+    "Stone/Granite_Light.mdl",
+    "Stone/Slate.mdl",
+    "Stone/Ceramic_Tile_12.mdl",
+    "Stone/Porcelain_Tile_6.mdl",
+    "Stone/Marble_Tile_12.mdl",
+    "Natural/Dirt.mdl",
+    "Natural/Soil_Rocky.mdl",
+    "Natural/Mulch_Brown.mdl",
+    "Natural/Leaves.mdl",
+    "Stone/Gravel.mdl",
+    "Stone/Pea_Gravel.mdl",
+    "Natural/Sand.mdl"
+   ],
+   "studio": [
+    "Masonry/Concrete_Smooth.mdl",
+    "Stone/Porcelain_Smooth.mdl",
+    "Wood/Plywood.mdl",
+    "Textiles/Cloth_Gray.mdl"
+   ],
+   "indoor": [
+    "Wood/Ash_Planks.mdl",
+    "Wood/Bamboo_Planks.mdl",
+    "Wood/Birch_Planks.mdl",
+    "Wood/Cherry_Planks.mdl",
+    "Wood/Mahogany_Planks.mdl",
+    "Wood/Parquet_Floor.mdl",
+    "Wood/Oak.mdl",
+    "Wood/Walnut.mdl",
+    "Wood/Plywood.mdl",
+    "Wood/Cork.mdl",
+    "Wood/Timber.mdl",
+    "Stone/Porcelain_Tile_6.mdl",
+    "Stone/Ceramic_Tile_12.mdl",
+    "Stone/Marble_Tile_12.mdl",
+    "Stone/Terrazzo.mdl",
+    "Masonry/Concrete_Polished.mdl",
+    "Textiles/Cloth_Gray.mdl"
+   ]
+  },
+  "ground_plain_color_prob": {
+   "outdoor": 0.0,
+   "studio": 0.3,
+   "indoor": 0.1
+  },
+  "scene_center_xy_m": [
+   0.3,
+   0.0
+  ],
+  "_ground_note": "EricC 2026-10-31: no table; the ground is the old table top (z=0), only the riser under the arm stays, relative heights unchanged; 2026-11-05 EricC: no 'room' mode (no walls), outdoor-heavy, campus ground types (sidewalk, asphalt, brick, concrete, grass, corridor stone/tile)",
+  "ground_plain_colors": [
+   [
+    0.45,
+    0.45,
+    0.45
+   ],
+   [
+    0.62,
+    0.62,
+    0.6
+   ],
+   [
+    0.78,
+    0.76,
+    0.72
+   ],
+   [
+    0.82,
+    0.76,
+    0.62
+   ],
+   [
+    0.55,
+    0.43,
+    0.32
+   ],
+   [
+    0.42,
+    0.32,
+    0.24
+   ],
+   [
+    0.22,
+    0.35,
+    0.2
+   ],
+   [
+    0.3,
+    0.38,
+    0.25
+   ]
+  ],
+  "ground_plain_color_jitter": 0.05,
+  "_ground_plain_note": "2026-11-05 EricC: plain-colour ground only in studio mode, earth tones (grey, beige, brown, dark green) with small jitter; outdoor always uses a material",
+  "ground_patterns": {
+   "outdoor": {
+    "prob": 0.4,
+    "kinds": {
+     "brick_running": 1.0,
+     "brick_basket": 0.6,
+     "paver_grid": 1.0,
+     "sidewalk_slabs": 1.0,
+     "asphalt": 1.5,
+     "tile_corridor": 0.6
+    }
+   },
+   "_doc": "procedural tiles from sim/dr_ground.py (EricC 2026-11-05: more sidewalk / asphalt / brick styles); on top of the Base MDL materials"
+  },
+  "_ground_excluded": "Stone/Granite_Dark.mdl: reads as dark water with a sky reflection (2026-11-05 catalog)"
+ },
+ "lighting": {
+  "dome_intensity": [
+   400,
+   1600
+  ],
+  "dome_exposure": [
+   -1.0,
+   1.0
+  ],
+  "color_temperature_K": [
+   4800,
+   7500
+  ],
+  "dome_rotation_deg": [
+   0,
+   360
+  ],
+  "extra_lights": [
+   0,
+   3
+  ],
+  "sphere_intensity": [
+   2000,
+   40000
+  ],
+  "sphere_radius_m": [
+   0.05,
+   0.3
+  ],
+  "sphere_distance_m": [
+   1.0,
+   3.0
+  ],
+  "sphere_height_m": [
+   0.8,
+   2.2
+  ],
+  "light_color_jitter": 0.06,
+  "outdoor_sun_prob": 0.6,
+  "sun_intensity": [
+   1500,
+   6000
+  ],
+  "sun_angle_deg": [
+   0.5,
+   2.0
+  ],
+  "_colour_note": "2026-11-05: 2700-9500 K and jitter 0.15 tinted dark surfaces blue/orange (asphalt came out light blue-grey); daylight range now"
+ },
+ "bin": {
+  "liner_colors": [
+   [
+    0.25,
+    0.6,
+    0.35
+   ],
+   [
+    0.1,
+    0.1,
+    0.1
+   ],
+   [
+    0.85,
+    0.85,
+    0.85
+   ],
+   [
+    0.2,
+    0.35,
+    0.7
+   ]
+  ],
+  "_note": "inside of the bin = a bag liner (the real bin has a green one, wrist camera 10-14); outside colour uniform random. Size and place come from the physics log (scene_constants.py BIN_*)"
+ },
+ "_doc_v4_indoor": "2026-12-03 (Boyu00 + Claude, PREVIEW, not yet used for a dataset): copy of dr_config.json plus an 'indoor' mode (Isaac Indoor HDRIs + wood / floor materials; dorm wooden-floor test) and front-left camera jitter (sigma 1 cm / 1.5 deg per axis, clipped at 2 sigma per axis (was 2 cm / 3 deg unclipped in the first preview: up to 9 deg, Boyu00 asked to narrow it), placeholder: the vehicle camera mount (magic arm) has not arrived, its repeatability is unmeasured). Held out for a later sim test, NOT in the lists: HDRI Indoor/wooden_lounge_4k, Indoor/hotel_room_4k; materials Wood/Oak_Planks, Wood/Walnut_Planks."
+}

@@ -24,6 +24,7 @@ lerobot container, which mounts the repo. The prep dir comes from scripts/prep_c
 """
 import argparse
 import concurrent.futures as cf
+import csv
 import json
 import os
 import shutil
@@ -63,6 +64,28 @@ def sync():
     gen = m / "assets" / "omx_f_generated"
     if not gen.exists():
         gen.symlink_to("../../assets/omx_f_generated")
+
+
+def placement_r_cm(pid, lists):
+    """r (cm, about the pan axis) of a placement id such as t51 / c33 / o4, from the frozen placement lists."""
+    pid = str(pid).strip(); kind = {"t": "train", "c": "eval-close", "o": "eval-open"}[pid[0]]
+    rows = lists.setdefault(kind, {r["placement_id"]: r for r in csv.DictReader(open(REPO / f"{lists['_prefix'][kind]}", encoding="utf-8-sig"))})
+    return float(rows[f"{kind}_{int(pid[1:]):03d}"]["r_cm"])
+
+
+def variants_for(cfg):
+    """Rendered variants per validated replay. 2026-12-07 (EricC430): by distance band of the placement, so the
+    training data is not dominated by far placements: `variants_by_r` = {"edges_cm": [...], "n": [...], "lists": {...}}
+    (len(n) = len(edges) + 1; band i = edges[i-1] <= r < edges[i]). Absent = `variants_per_replay` for every replay."""
+    vr = cfg.get("variants_by_r")
+    if not vr:
+        return lambda s: int(cfg["variants_per_replay"])
+    lists = {"_prefix": vr["lists"]}
+
+    def n(s):
+        r = placement_r_cm(s["placement"], lists)
+        return int(vr["n"][sum(r >= e for e in vr["edges_cm"])])
+    return n
 
 
 def run_sim(script, args, log, timeout_s=900, retries=1):
@@ -159,7 +182,7 @@ def main():
     if a.dry_run:
         geo = [g["id"] for g in cfg["objects"]["geometry"]]
         print(f"dry run: steps {steps}; objects {geo}; up to {len(eps) * len(geo)} physics replays, "
-              f"then {cfg['variants_per_replay']} rendered variants per replay that lifts the object; work dir {work}")
+              f"then {'variants by distance band ' + json.dumps(cfg['variants_by_r']['n']) if cfg.get('variants_by_r') else cfg['variants_per_replay']} rendered variants per replay that lifts the object; work dir {work}")
         return
     (work / "logs").mkdir(parents=True, exist_ok=True)
     if a.objects:
@@ -264,10 +287,10 @@ def main():
         summary = json.load(open(work / "validate_summary.json"))
         # accepted = the real task in sim: lifted, and (when the scene has the bin, since 2026-11-01) dropped in it
         ok = [s for s in summary if accepted(s)]
-        n = int(cfg["variants_per_replay"])
-        todo = [(s, v) for s in ok for v in range(n)
+        nv = variants_for(cfg)
+        todo = [(s, v) for s in ok for v in range(nv(s))
                 if not (rend / f"{s['object']}_{Path(s['ep_dir']).name}_v{v}" / "manifest.json").exists()]
-        print(f"render: {len(todo)} variants ({len(ok)} validated replays x {n})", flush=True)
+        print(f"render: {len(todo)} variants to do ({len(ok)} validated replays, {sum(nv(s) for s in ok)} variants in all)", flush=True)
         # one container call per replay renders all its variants (startup is ~20 s)
         by = {}
         for s, v in todo:
@@ -288,6 +311,7 @@ def main():
             return name, run_sim("dr_render.py", [f"config={guest(work / 'dr_config.json')}", f"ep={guest(Path(ep_dir))}", f"log={guest(Path(log))}",
                                                   f"object={obj_by_id[oid]['usd_guest']}", f"object_id={oid}", f"variants={','.join(map(str, vs))}",
                                                   f"out={guest(rend)}", f"src_root_host={src_root_host(ep_dir)}"]
+                                 + ([f"links={guest(work / 'links.npz')}"] if (work / "links.npz").exists() else [])
                                  + ([f"kit_args={cfg['render']['bottle_kit_args']}"]
                                     if obj_by_id[oid].get("shape") == "bottle" and cfg["render"].get("bottle_kit_args") else []),
                                  work / "logs" / f"render_{name}.log",

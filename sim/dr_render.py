@@ -472,7 +472,160 @@ def sample(rng):
     if jk:
         t_, r_ = np.clip(t_, -jk * jt, jk * jt), np.clip(r_, -jk * jr, jk * jr)
     s["front_left_jitter"] = {"t": t_.tolist(), "r": r_.tolist()}
+    if CC.get("front_left_pose"):   # 2026-12-07: wide pose randomization replaces the jitter (drawn after it: earlier draws unchanged)
+        s["front_left_pose"] = sample_fl_pose(rng, CC["front_left_pose"])
     return s
+
+
+def _upright(z):
+    """camera axes (OpenCV: x right, y down, z forward) for optical axis z with no roll: image down = world down."""
+    x = np.cross(np.array([0.0, 0.0, -1.0]), z); x /= np.linalg.norm(x)
+    return np.stack([x, np.cross(z, x), z], 1)
+
+
+_ARM_FL = {}
+
+
+def arm_fl_geometry(pc):
+    """2026-12-07 (EricC430): the arm for the front-left pose checks, from the links.npz the physics replay used
+    (link-frame triangles, dr_collect passes links=<work>/links.npz): points sampled on the link surfaces (area-weighted,
+    arm_points_per_link each, fixed seed), placed at every arm_stride-th logged replay pose (for the minimum distance:
+    the camera is fixed while the arm moves through the episode) and at the first one (HOME, for occlusion)."""
+    if "geo" in _ARM_FL:
+        return _ARM_FL["geo"]
+    from scipy.spatial import cKDTree
+    d = np.load(A["links"]); rng = np.random.default_rng(0); n = int(pc.get("arm_points_per_link", 3000))
+    loc = {}
+    for k in sorted({f.rsplit("__", 1)[0] for f in d.files}):
+        v, f = d[k + "__v"], d[k + "__f"]; tri = v[f]
+        ar = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        i = rng.choice(len(tri), n, p=ar / ar.sum()); r1, r2 = rng.random(n), rng.random(n); sq = np.sqrt(r1)
+        pts = (1 - sq)[:, None] * tri[i, 0] + (sq * (1 - r2))[:, None] * tri[i, 1] + (sq * r2)[:, None] * tri[i, 2]
+        loc.setdefault(k.split("__")[0], []).append(pts)
+    loc = {l: np.concatenate(v) for l, v in loc.items() if l in LINK_NAMES}
+
+    def at(row):
+        out = []
+        for l, pts in loc.items():
+            T = M44(row["link_poses"][LINK_NAMES.index(l)]); out.append(pts @ T[:3, :3].T + T[:3, 3])
+        return np.concatenate(out)
+    allp = np.concatenate([at(r) for r in ROWS[::int(pc.get("arm_stride", 3))]])
+    _ARM_FL["geo"] = {"home": at(ROWS[0]), "tree": cKDTree(allp)}
+    return _ARM_FL["geo"]
+
+
+def _arm_depth(R, c, home, cell=4):
+    """min depth of the HOME arm per cell x cell block of the real front-left image (splatted, then a 3x3 min filter)."""
+    import cv2 as _cv2
+    q = (home - c) @ R; ok = q[:, 2] > 0.02
+    ideal = np.c_[I.K[0, 0] * q[ok, 0] / q[ok, 2] + I.K[0, 2], I.K[1, 1] * q[ok, 1] / q[ok, 2] + I.K[1, 2]]
+    uv = cd.distort_pixels(np.clip(ideal, -4 * I.width, 5 * I.width), I)
+    gw, gh = I.width // cell + 1, I.height // cell + 1; dep = np.full((gh, gw), np.inf, np.float32)
+    gi = (uv / cell).astype(int); k = (gi[:, 0] >= 0) & (gi[:, 0] < gw) & (gi[:, 1] >= 0) & (gi[:, 1] < gh)
+    np.minimum.at(dep, (gi[k, 1], gi[k, 0]), q[ok, 2][k].astype(np.float32))
+    return _cv2.erode(dep, np.ones((3, 3), np.uint8)), cell
+
+
+def _seg_hits_box(c, p, lo, hi):
+    """True where the segments c -> p (rows of p) pass through the axis-aligned box [lo, hi] (slab test)."""
+    d = p - c; t0 = np.zeros(len(p)); t1 = np.ones(len(p))
+    for k in range(3):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ta = (lo[k] - c[k]) / d[:, k]; tb = (hi[k] - c[k]) / d[:, k]
+        par = np.abs(d[:, k]) < 1e-12
+        out = par & ((c[k] < lo[k]) | (c[k] > hi[k]))
+        ta = np.where(par, -np.inf, ta); tb = np.where(par, np.inf, tb)
+        t0 = np.maximum(t0, np.minimum(ta, tb)); t1 = np.minimum(t1, np.maximum(ta, tb))
+        t0 = np.where(out, 2.0, t0)
+    return t0 < t1
+
+
+def fl_object_visible(R, c, pc, per_point=False):
+    """2026-12-07 (EricC430): every listed object placement must have part of the object in the front-left image.
+    'Part' = at least min_visible_frac of points sampled on the object (axis + rim, bottom to top) land inside the image
+    (real lens, distortion included, margin_px from the border) and are not hidden by the riser under the arm; with
+    arm_occludes, the arm at HOME (first replay pose) must not hide all of them (EricC430 2026-12-07: not completely
+    hidden by the arm, some part visible). per_point: (fraction, fraction left with the arm) per placement."""
+    h, rad = pc["object_height_m"], pc["object_radius_m"]
+    zs = np.linspace(0.0, h, 7); a = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    off = np.r_[np.zeros((1, 2)), rad * np.c_[np.cos(a), np.sin(a)]]
+    m = pc.get("margin_px", 0); need = pc.get("min_visible_frac", 0.0)
+    rlo = np.array([BASE_XY[0] - 0.02 - 0.08, BASE_XY[1] - 0.085, 0.0]); rhi = np.array([BASE_XY[0] - 0.02 + 0.08, BASE_XY[1] + 0.085, 0.143])
+    fr = []
+    arm = arm_fl_geometry(pc) if pc.get("arm_occludes") else None
+    if arm is not None:
+        adep, cell = _arm_depth(R, c, arm["home"])
+    for x, y in pc["object_points_xy_m"]:
+        pts = np.array([[x + dx, y + dy, z] for dx, dy in off for z in zs])
+        q = (pts - c) @ R
+        ok = q[:, 2] > 0.02
+        ideal = np.c_[I.K[0, 0] * q[:, 0] / np.where(ok, q[:, 2], 1) + I.K[0, 2], I.K[1, 1] * q[:, 1] / np.where(ok, q[:, 2], 1) + I.K[1, 2]]
+        ideal = np.clip(ideal, -4 * I.width, 5 * I.width)
+        uv = cd.distort_pixels(ideal, I)
+        ok &= (uv[:, 0] >= m) & (uv[:, 0] < I.width - m) & (uv[:, 1] >= m) & (uv[:, 1] < I.height - m)
+        ok &= ~_seg_hits_box(c, pts, rlo, rhi)
+        f = ok.mean()
+        if arm is not None:   # 2026-12-07 EricC430: the HOME arm may hide part of it, not all of it (1 cm depth tolerance)
+            gi = np.clip((uv / cell).astype(int), 0, [adep.shape[1] - 1, adep.shape[0] - 1])
+            fa = (ok & ~(adep[gi[:, 1], gi[:, 0]] < q[:, 2] - 0.01)).mean()
+        else:
+            fa = f
+        fr.append((f, fa))
+        if not per_point and (f <= 0 or f < need or fa <= 0):
+            return False
+    return fr if per_point else True
+
+
+def _inside(poly, p):
+    d = np.roll(poly, -1, 0) - poly; w = p - poly
+    cr = d[:, 0] * w[:, 1] - d[:, 1] * w[:, 0]
+    return bool((cr >= 0).all() or (cr <= 0).all())
+
+
+def _min_dist_objects(c, pc):
+    """distance (m) from the camera centre to the nearest object surface (upright cylinder) over the placements."""
+    pts = np.array(pc["object_points_xy_m"])
+    dxy = np.maximum(np.hypot(pts[:, 0] - c[0], pts[:, 1] - c[1]) - pc["object_radius_m"], 0.0)
+    dz = max(0.0, c[2] - pc["object_height_m"], -c[2])
+    return float(np.sqrt(dxy ** 2 + dz ** 2).min())
+
+
+def sample_fl_pose(rng, pc):
+    """2026-12-07 (EricC430): the cart mount may sit 15-20 cm off the calibrated pose in any direction and look any
+    way that still sees the grasp workspace. Position = calibrated + uniform box (translate_lo/hi_m); optical axis =
+    uniform on the cap of half-angle cone_half_angle_deg around the direction to the workspace centre; roll = the
+    calibrated camera's roll + uniform +-roll_deg. Rejected (redrawn) when the camera is below min_z_m, inside the arm's
+    workspace in plan view (keep_out_hull_xy_m, any height), or when some object placement has no part in the image."""
+    T0 = TFL; c0 = T0[:3, 3]; R0 = T0[:3, :3]
+    U0 = _upright(R0[:, 2]); roll0 = math.atan2(float(R0[:, 0] @ U0[:, 1]), float(R0[:, 0] @ U0[:, 0]))
+    pts = np.array(pc["object_points_xy_m"]); ctr = np.r_[pts.mean(0), pc["object_height_m"] / 2]
+    hull = np.array(pc["keep_out_hull_xy_m"]); lo, hi = np.array(pc["translate_lo_m"]), np.array(pc["translate_hi_m"])
+    ca = math.cos(math.radians(pc["cone_half_angle_deg"]))
+    for k in range(int(pc.get("max_tries", 5000))):
+        c = c0 + rng.uniform(lo, hi)
+        d0 = ctr - c; d0 /= np.linalg.norm(d0)
+        cz = rng.uniform(ca, 1.0); ph = rng.uniform(0, 2 * np.pi); sz = math.sqrt(1 - cz * cz)
+        B = _upright(d0)
+        z = B[:, 2] * cz + sz * (B[:, 0] * math.cos(ph) + B[:, 1] * math.sin(ph))
+        roll = roll0 + math.radians(rng.uniform(-pc["roll_deg"], pc["roll_deg"]))
+        U = _upright(z); R = U @ np.array([[math.cos(roll), -math.sin(roll), 0], [math.sin(roll), math.cos(roll), 0], [0, 0, 1]])
+        pitch = math.degrees(math.asin(float(-R[2, 2])))   # optical axis below the horizon (deg); 2026-12-07: limit looking at the ceiling / floor
+        if not (pc.get("pitch_down_deg", [-90, 90])[0] <= pitch <= pc.get("pitch_down_deg", [-90, 90])[1]):
+            continue
+        if c[2] < pc["min_z_m"] or _inside(hull, c[:2]):
+            continue
+        if pc.get("min_dist_object_m") and _min_dist_objects(c, pc) < pc["min_dist_object_m"]:
+            continue
+        if pc.get("min_dist_arm_m") and arm_fl_geometry(pc)["tree"].query(c)[0] < pc["min_dist_arm_m"]:
+            continue
+        if not fl_object_visible(R, c, pc):
+            continue
+        return {"pos": c.round(5).tolist(), "R": R.round(6).tolist(), "tries": k + 1, "delta_m": (c - c0).round(4).tolist(),
+                "tilt_from_calibrated_deg": round(math.degrees(math.acos(float(np.clip(R[:, 2] @ R0[:, 2], -1, 1)))), 2),
+                "roll_rel_deg": round(math.degrees(roll - roll0), 2), "pitch_down_deg": round(pitch, 2),
+                "min_dist_object_m": round(_min_dist_objects(c, pc), 4),
+                **({"min_dist_arm_m": round(float(arm_fl_geometry(pc)["tree"].query(c)[0]), 4)} if pc.get("min_dist_arm_m") else {})}
+    raise RuntimeError(f"front_left_pose: nothing accepted in {pc.get('max_tries', 5000)} draws")
 
 
 # ------------------------------------------------------------------------------------------------- scene
@@ -668,7 +821,10 @@ def build(stage, s, vdir):
         xf = UsdGeom.Xformable(pp); xf.ClearXformOpOrder(); xf.AddTransformOp().Set(S * Rx * Rz * Tr)
     # front-left camera (calibrated, optional jitter)
     T = TFL.copy(); j = s["front_left_jitter"]
-    T[:3, 3] += np.array(j["t"]); T[:3, :3] = Rr.from_rotvec(j["r"]).as_matrix() @ T[:3, :3]
+    if s.get("front_left_pose"):   # 2026-12-07 wide pose randomization (sample_fl_pose); the jitter is then not applied
+        T[:3, :3] = np.array(s["front_left_pose"]["R"]); T[:3, 3] = s["front_left_pose"]["pos"]
+    else:
+        T[:3, 3] += np.array(j["t"]); T[:3, :3] = Rr.from_rotvec(j["r"]).as_matrix() @ T[:3, :3]
     camf = UsdGeom.Camera.Define(stage, "/World/CamFL"); camf.AddTransformOp().Set(gf(usd_cam(T)))
     for c, K, rw, rh, near in ((camf, I.K, RW, RH, 0.01), (camw, Iw.K, RWw, RHw, float(CC.get("wrist_near_m", 0.0002)))):
         c.GetFocalLengthAttr().Set(K[0, 0] * AP / rw); c.GetHorizontalApertureAttr().Set(AP)
