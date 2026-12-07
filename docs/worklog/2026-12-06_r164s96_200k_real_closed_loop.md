@@ -14,7 +14,7 @@
 | 推論 | TE：`n_action_steps=1`、coeff −0.01，45 s／集 `[已查證：config record cli overrides]`。與 11/17、11/18 寶特瓶相同 |
 | config | `configs/rollout_omx_r164s96_200k_te-001_plastic_bottle_eval.yaml`（由 aimfix 300k 寶特瓶那份複製，只改 `policy.path`、`dataset.repo_id`、註解；兩個模型的 `config.json` 相同 `[已查證]`）。record 見 §分段 |
 | 清單 | 寶特瓶 v4（`configs/placements/bottle_eval-close_20261115.csv`，範本 `plastic_bottle_A1_v4`）；cN＝`eval-close_0NN` |
-| 資料 | `D:\hf\lerobot\ericc430\rollout_omx_r164s96_200k_nas1_te-001_plastic_bottle_20261206_205411`（36 集、13725 幀），CSV 同名在 `episode_meta/`。未上 Hub |
+| 資料 | `D:\hf\lerobot\ericc430\rollout_omx_r164s96_200k_nas1_te-001_plastic_bottle_20261206_205411`（36 集、13725 幀），CSV 同名在 `episode_meta/`。12/07 已上 Hub（private，同名 repo `ericc430/rollout_omx_r164s96_200k_nas1_te-001_plastic_bottle_20261206_205411`，含影片） |
 | 環境 | 宿舍大燈＋檯燈＋窗簾拉上、木質桌面（範本值，同 11/17、11/18） |
 | HOME | `read_joint_pose.py --goto-home --home-episode 10 --port COM8`（腳本預設讀 COM5 的 yaml，要加 `--port`） |
 
@@ -148,4 +148,4 @@ repo 裡只有零星的 sim 逐點資訊（`2026-12-02_s10_r164s96_100k.md`、`2
 - [x] 「撞倒」改標 `pushed_away`（12/07）。
 - [ ] 手腕相機斷流：查今天的 USB 接法（是否經 Generic USB Hub）。
 - [ ] 下次 rollout 試 `--display_data=false`，比較推論中位數是否回到 ~33 ms（rerun 只做顯示，不改模型輸入 `推論`）。
-- [ ] 資料集上 Hub（private）。
+- [x] 資料集上 Hub（private）：12/07 完成，見 §資料列。
