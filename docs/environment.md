@@ -266,6 +266,13 @@ Hub repos instead of running unauthenticated. See `docs/field_manual.md` §8 for
 walkthrough (verified against this pinned environment's own `hf --help`, `lerobot-rollout --help`).
 Never export it into a config file — env var or `hf auth login` only, per `docs/conventions.md`.
 
+**Uploading from an ad-hoc `docker run` (not `run_container.sh`) fails at the xet step** (2026-12-08):
+with `--user $(id -u):$(id -g) -e HOME=/tmp` but no `HF_HOME`, `create_repo` succeeds and then
+`upload_folder` dies with `OSError: I/O error: Permission denied (os error 13)` in
+`xet_session.new_upload_commit` — the xet upload cache still points under the image's
+`/home/user_lerobot/.cache`. Fix: also pass `-e HF_HOME=/tmp/hf -e XDG_CACHE_HOME=/tmp/c`. The failed
+attempt leaves an **empty repo** on the Hub; retry with `create_repo(..., exist_ok=True)`.
+
 > Without a volume mount, downloads land inside the container and `--rm` deletes them on exit — the
 > dataset is re-fetched every single run.
 
