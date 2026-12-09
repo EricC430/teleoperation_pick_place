@@ -10,7 +10,7 @@
 
 | 項目 | 值 |
 |---|---|
-| 模型 | 新：`ericc430/act_omx_bottle-real164-simv4-1207-augfl-fldrop30_400k`（`267ffeefa1d5`；同 run 的 300k `7d027826104e` 也已下載，沒跑）。12/09 下載到 `D:\hf\hub`，兩個 sha256 與 Hub LFS 相符 `[已查證]`。`train_config.json`：dataset `local/bottle_real164_simv4_1207`、400k 步、lr 1e-5、batch 32、seed 1000；`fl_dropout.json` 479 集／184635 幀。simv4 是哪批模擬、幾集 `[未確認]`。未登記 `docs/models.md`<br>舊：`ericc430/act_omx_bottle-real164-sim96-1121-augfl-fldrop30_200k`（`c9aa35339f3d`） |
+| 模型 | 新：`ericc430/act_omx_bottle-real164-simv4-1207-augfl-fldrop30_400k`（`267ffeefa1d5`；同 run 的 300k `7d027826104e` 也已下載，沒跑）。12/09 下載到 `D:\hf\hub`，兩個 sha256 與 Hub LFS 相符 `[已查證]`。`train_config.json`：dataset `local/bottle_real164_simv4_1207`、400k 步、lr 1e-5、batch 32、seed 1000；`fl_dropout.json` 479 集／184635 幀。組成（實機 164＋sim `sim_dr_bottle_v4_20261207_cut` 316 集）見 `docs/models.md`（Eric 12/08–09 登記）<br>舊：`ericc430/act_omx_bottle-real164-sim96-1121-augfl-fldrop30_200k`（`c9aa35339f3d`） |
 | config | 新：`configs/rollout_omx_r164v4_400k_te-001_plastic_bottle_eval.yaml`（由 r164s96 200k 那份複製，只改 `policy.path`、`dataset.repo_id`、註解；兩個模型 `config.json` 相同 `[已查證]`）。300k 同樣一份 `..._r164v4_300k_...`<br>舊：`configs/rollout_omx_r164s96_200k_te-001_plastic_bottle_eval.yaml`，變項測試用 CLI 改 `--dataset.repo_id`、`--dataset.num_episodes=3` |
 | 推論 | TE `n_action_steps=1`、coeff −0.01、45 s（同 12/06）；一場試 −0.05，見 §現場問題 |
 | 環境 | 車上（左右有擋板，中途拿掉）。燈光、背景沒記錄 `未記錄`；episode_meta 的 `env_light`／`env_bg` 是範本值（宿舍），**不是今天的實際環境** |
@@ -50,15 +50,15 @@
 
 ## 現場問題
 
-- **夾得超慢＝筆電沒插電**：TE −0.05 那場（config record `__5c07b143`，16:01）是為了查推論慢；[柏宇說] 電腦插上電就好了。之後各場回到 −0.01。
+- **夾得超慢＝筆電沒插電**：[柏宇說] TE −0.05 那場（config record `__5c07b143`，16:01）是在查夾得為什麼超慢，電腦插上電就好了。之後各場回到 −0.01。
+  −0.05 本身是 `2026-12-08_r164s96_close_hesitation.md` §決定要試的設定；這場 0 集，**那份的待辦「實機閉環試 TE −0.05」仍未做**。
 - **相機一直斷線**：很多場 0 集是這個原因（r164s96 的 `_153847`、`_154049`、`_155607`、`_160135`、`_160255`）；錯誤訊息這次沒留下。12/06 也是手腕 `frame too old`，同一個問題是否相同 `未確認`。
 - 400k 前三個資料夾（`_152609`、`_152944`、`_153051`）已從 `D:\hf\lerobot` 刪除，對應的 episode_meta CSV 還在，柏宇會自己刪。
 
 ## 未解
 
 1. 400k `_163408` 的 c1、c2 判 success，跟 [柏宇說]「4 個位置都不行」矛盾；操作者／是否按錯鍵、是否在擋板拿掉前，要問 Eric。
-2. simv4-1207 的資料組成（哪批 sim、幾集）。
-3. 新環境下 r164s96 的撞倒率沒有分母；之後要不要用撞倒當主要指標，要看重新設計的方向。
+2. 新環境下 r164s96 的撞倒率沒有分母；之後要不要用撞倒當主要指標，要看重新設計的方向。
 
 ## 決定
 
