@@ -1,0 +1,89 @@
+# config record - written automatically by lerobot_robot_config_record; do not edit
+# source:        configs/rollout_omx_r164s96_200k_te-001_plastic_bottle_eval.yaml
+# saved_at:      2026-12-09T16:56:24
+# entrypoint:    lerobot-rollout-labeled
+# cli overrides: --policy.path=ericc430/act_omx_bottle-real164-sim96-1121-augfl-fldrop30_200k --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=-0.01 --dataset.repo_id=ericc430/rollout_omx_r164s96_200k_nas1_te-001_bottle_color_cyan --dataset.num_episodes=3
+# ids:           robot=2026-10-08_omx_follower
+# git:           35459e1 (config file committed)
+# digest:        44c8ce5e  (sha256[:8] of the YAML below + the CLI overrides)
+# RECORDED closed-loop evaluation of ericc430/act_omx_bottle-real164-sim96-1121-augfl-fldrop30_200k
+# (real 164 + sim sim_dr_bottle_demo_20261121 96; fl_dropout.json says 259 eps / 108331 frames - the 1-episode gap is unconfirmed;
+#  sha256 c9aa35339f3d, docs/models.md; Hub upload 2026-12-06). Object: plastic_bottle.
+# First REAL-robot run of a model trained with sim DR data. Sim (S10, TE -0.01): old E 15/36, room+wood 24/36
+# (docs/worklog/2026-12-02_s10_bottle_closed_loop.md).
+# TEMPORAL ENSEMBLING (n_action_steps=1, coeff -0.01), episode 45 s - SAME inference as the aimfix 200k/300k bottle runs.
+# NEGATIVE coeff: the sign is not visible in 'te001'-style names, so the repo says te-001; the config record is the truth.
+# lerobot rejects temporal ensembling with n_action_steps > 1. Check: a full 45 s episode should have ~675 frames.
+# Training: constant lr 1e-5, batch 32, 200k steps (config not in this repo; on the 4090).
+# Comparison (same inference, v4 list): aimfix28_twoobj10 200k bottle 26/36 (11/17), 300k bottle 29/36 (11/18).
+# Placement list: v4 (c1-c36 without c6/c12/c22/c26, plus c37-c40), configs/placements/bottle_eval-close_20261115.csv,
+# template plastic_bottle_A1_v4.
+#
+#   uv run python scripts/rollout_labeled.py --config_path configs/rollout_omx_r164s96_200k_te-001_plastic_bottle_eval.yaml --policy.path=ericc430/act_omx_bottle-real164-sim96-1121-augfl-fldrop30_200k --policy.n_action_steps=1 --policy.temporal_ensemble_coeff=-0.01 --meta-template plastic_bottle_A1_v4
+#
+# KEEP THIS FILE ASCII-ONLY (lerobot opens it as cp950 when policy.path is set).
+# policy.n_action_steps and temporal_ensemble_coeff must be given on the command line with --policy.path (2026-10-05 note).
+# Copied from configs/rollout_omx_aimfix_300k_te-001_plastic_bottle_eval.yaml; only policy.path, dataset.repo_id and comments differ.
+# Model config.json (200k) is identical to the aimfix 300k one (checked 2026-12-06): state [6], wrist [3,480,640], front-left [3,480,848].
+# Before running, in this order: read_joint_pose.py --goto-home --home-episode 10 --port COM8 (script default is COM5),
+# lerobot-find-cameras opencv (wrist index), align_camera.py --dataset-root .cache/lerobot/omx_pick_place_pilot_paper_cup_far_wrist_A1 --episodes 1 4 8
+robot:
+  type: omx_follower
+  port: COM8
+  id: 2026-10-08_omx_follower
+  calibration_dir: ./calibration
+  cameras:
+    wrist:
+      type: opencv_uvc
+      index_or_path: 2
+      backend: DSHOW
+      width: 640
+      height: 480
+      fps: 15
+      fourcc: YUY2
+      exposure: -5
+      gain: 0
+      white_balance: null
+    front-left:
+      type: intelrealsense_pinned
+      serial_number_or_name: "262822305610"
+      width: 848
+      height: 480
+      fps: 15
+      use_depth: false
+      exposure: 400
+      gain: 70
+      white_balance: null
+
+policy:
+  path: ericc430/act_omx_bottle-real164-sim96-1121-augfl-fldrop30_200k  # private; cached in D:/hf/hub (sha256 c9aa35339f3d checked 2026-12-06)
+
+strategy:
+  type: episodic
+  reset_to_initial_position: true   # no teleop: arm goes back to its startup pose between trials
+
+inference:
+  type: sync
+
+dataset:
+  repo_id: ericc430/rollout_omx_r164s96_200k_nas1_te-001_plastic_bottle   # must start with rollout_; timestamp appended; nas1 + coeff -0.01 (keep in sync with the CLI)
+  single_task: "Pick up the object and place it into the box"   # same string as training
+  fps: 15                  # must match camera fps
+  num_episodes: 36         # v4 list (template plastic_bottle_A1_v4)
+  episode_time_s: 45       # same for both objects (M-full); bottle demos run up to 43-45 s
+  reset_time_s: 120        # time to re-place the object; Right/Up ends it early
+  video: true
+  push_to_hub: false       # upload later by hand once the session looks right
+  private: true
+  streaming_encoding: false
+  encoder_threads: 2
+  rgb_encoder:
+    vcodec: h264
+    preset: veryfast
+    crf: 23
+    pix_fmt: yuv420p
+
+fps: 15
+task: "Pick up the object and place it into the box"
+display_data: true
+return_to_initial_position: true
