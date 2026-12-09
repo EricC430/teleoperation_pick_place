@@ -14,6 +14,7 @@
 | config | 新：`configs/rollout_omx_r164v4_400k_te-001_plastic_bottle_eval.yaml`（由 r164s96 200k 那份複製，只改 `policy.path`、`dataset.repo_id`、註解；兩個模型 `config.json` 相同 `[已查證]`）。300k 同樣一份 `..._r164v4_300k_...`<br>舊：`configs/rollout_omx_r164s96_200k_te-001_plastic_bottle_eval.yaml`，變項測試用 CLI 改 `--dataset.repo_id`、`--dataset.num_episodes=3` |
 | 推論 | TE `n_action_steps=1`、coeff −0.01、45 s（同 12/06）；一場試 −0.05，見 §現場問題 |
 | 環境 | 車上（左右有擋板，中途拿掉）。燈光、背景沒記錄 `未記錄`；episode_meta 的 `env_light`／`env_bg` 是範本值（宿舍），**不是今天的實際環境** |
+| 資料 | `D:\hf\lerobot\ericc430\` 下有集數的 8 份（400k `_162229`、`_163408`；r164s96 原瓶 `_154548`、`_161813`；`bottle_color_cyan_*` 2 份、`bottle_shape_cclemon_*`、`distractor_tissue_*`，各份集數見 §現象），12/09 上 Hub（private，同名 repo `ericc430/<資料夾名>`，含影片；每份本機 7 檔＝Hub 8 檔扣 `.gitattributes` `[已查證]`）。0 集的幾場沒傳。CSV 同名在 `episode_meta/` |
 | port／相機 | COM8、手腕 index 2（config record 全部相同 `[已查證]`） |
 
 ## 現象
