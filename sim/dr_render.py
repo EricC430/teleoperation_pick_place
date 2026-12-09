@@ -752,6 +752,12 @@ def build(stage, s, vdir):
     cx, cy = env["scene_center_xy_m"]
     riser = box_mesh(stage, "/World/Riser", (0.16, 0.17, 0.144), (BASE_XY[0] - 0.02, BASE_XY[1], 0.072 - 0.001))
     bind(riser, omnipbr(stage, "/World/Looks/Riser", color=s.get("riser_color", [0.25, 0.25, 0.27]), rough=0.6))   # riser_color: override (2026-11-30)
+    # override "boxes" (2026-12-09, 12/09 floor scene: the cart body and its white rope seen by the wrist camera at HOME):
+    # plain coloured boxes [{"size": [x, y, z], "center": [x, y, z] (metres, relative to the riser's top centre), "color": rgb, "rough"}]
+    rtop = np.array([BASE_XY[0] - 0.02, BASE_XY[1], 0.144 - 0.001])
+    for i, b in enumerate(s.get("boxes", [])):
+        bx = box_mesh(stage, f"/World/Box{i}", tuple(map(float, b["size"])), tuple(rtop + np.asarray(b["center"], float)))
+        bind(bx, omnipbr(stage, f"/World/Looks/Box{i}", color=b["color"], rough=float(b.get("rough", 0.8))))
     # the bin, exactly where the physics replay had it (its log), on its stand; outside colour random, inside = a liner
     # colour (the real one has a green bag, seen by the wrist camera at release)
     if LOG.get("bin"):

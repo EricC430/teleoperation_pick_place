@@ -312,6 +312,10 @@ def main():
                                                   f"object={obj_by_id[oid]['usd_guest']}", f"object_id={oid}", f"variants={','.join(map(str, vs))}",
                                                   f"out={guest(rend)}", f"src_root_host={src_root_host(ep_dir)}"]
                                  + ([f"links={guest(work / 'links.npz')}"] if (work / "links.npz").exists() else [])
+                                 # 2026-12-09: a fixed scene (dr_render.py override_file), e.g. sim/dr_scene_s10_floor_1209_bottle.json;
+                                 # sync() mirrors sim/dr_*.json into omx_repo/sim
+                                 + ([f"override_file={GUEST_VOL}/omx_repo/sim/{Path(cfg['render']['override_file']).name}"]
+                                    if cfg["render"].get("override_file") else [])
                                  + ([f"kit_args={cfg['render']['bottle_kit_args']}"]
                                     if obj_by_id[oid].get("shape") == "bottle" and cfg["render"].get("bottle_kit_args") else []),
                                  work / "logs" / f"render_{name}.log",
