@@ -797,6 +797,11 @@ if POLICY:
             return float(np.interp(max(tau - lags, 0.0), t_, h))
         return np.array([np.interp(max(tau - lags[j], 0.0), t_, h[:, j]) for j in range(h.shape[1])])
 
+    # 2026-12-10 fwd_obs=1 (ASPIRE adapter, aspire_omx/): also send, per frame, the depth the render server returned (needs dr_render
+    # save_depth=1), the link poses at the time of each image (same delays as the images) and the object pose; a reply carrying
+    # "stop" ends the loop and writes the log. Default 0 = the request/reply of scripts/s10_policy_server.py is unchanged.
+    FWD = A.get("fwd_obs", "0") == "1"
+    _DEPTH_NOW = {}
     RPORT = A.get("render_port")
     if RPORT:   # images from sim/dr_render.py serve=<port> (the current DR scene), not from this script's own plain scene
         assert POSE_LOG, "render_port needs pose_log=1"
@@ -827,14 +832,24 @@ if POLICY:
             bio = io.BytesIO(); np.savez(bio, link_poses=np.array([_pose(r_) for r_ in _LINK_RP]), cup_pose=np.array(_pose(cup))); d_ = bio.getvalue()
             rsock.sendall(struct.pack(">I", len(d_)) + d_)
             m_ = dict(np.load(io.BytesIO(_rrx(struct.unpack(">I", _rrx(4))[0])), allow_pickle=False))
+            _DEPTH_NOW["fl"], _DEPTH_NOW["wr"] = m_.get("front-left_depth_mm"), m_.get("wrist_depth_mm")
             return m_["front-left"], m_["wrist"]
         print("render: remote", RPORT, flush=True)
+    assert not FWD or RPORT, "fwd_obs=1 needs render_port (depth comes from dr_render serve with save_depth=1)"
     ask(cmd=np.array("reset"))
     FLB, WRB, QA, GA = [], [], [], []
+    FLD, WRD, LPH = [], [], []
     t_start = __import__("time").time()
     for k in range(NF - 1):
         jp = robot.get_dof_positions(); jp = np.asarray(jp.numpy() if hasattr(jp, "numpy") else jp)[0]
         fl, wr = render_pair(); FLB.append(fl); WRB.append(wr)
+        if FWD:
+            assert _DEPTH_NOW.get("fl") is not None and _DEPTH_NOW.get("wr") is not None, "render server sent no depth: start it with save_depth=1"
+            FLD.append(_DEPTH_NOW["fl"]); WRD.append(_DEPTH_NOW["wr"]); LPH.append(np.array([_pose(r_) for r_ in _LINK_RP]))
+            if len(FLD) > DF + 2:
+                FLD[k - DF - 2] = None
+            if len(WRD) > DW + 2:
+                WRD[k - DW - 2] = None
         fl_in, wr_in = FLB[max(k - DF, 0)], WRB[max(k - DW, 0)]
         cv2.imwrite(str(IMGD / "front-left" / f"frame_{k:05d}.jpg"), cv2.cvtColor(fl_in, cv2.COLOR_RGB2BGR))
         cv2.imwrite(str(IMGD / "wrist" / f"frame_{k:05d}.jpg"), cv2.cvtColor(wr_in, cv2.COLOR_RGB2BGR))
@@ -842,7 +857,14 @@ if POLICY:
             FLB[k - DF - 2] = None
         if len(WRB) > DW + 2:
             WRB[k - DW - 2] = None
-        r = ask(cmd=np.array("step"), q=np.r_[jp[J5], jp[JG]].astype(np.float64), **{"front-left": fl_in, "wrist": wr_in})
+        extra = {}
+        if FWD:   # depth and link poses are delayed exactly like the image they belong to; "link_poses" is the current frame
+            extra = {"front-left_depth_mm": FLD[max(k - DF, 0)], "wrist_depth_mm": WRD[max(k - DW, 0)], "link_poses": LPH[k],
+                     "link_poses_fl": LPH[max(k - DF, 0)], "link_poses_wr": LPH[max(k - DW, 0)], "cup_pose": np.array(_pose(cup)), "k": np.array(k)}
+        r = ask(cmd=np.array("step"), q=np.r_[jp[J5], jp[JG]].astype(np.float64), **{"front-left": fl_in, "wrist": wr_in}, **extra)
+        if "stop" in r:
+            print(f"CL stop requested by the peer at frame {k}", flush=True)
+            break
         QA.append(r["q_action_rad"]); GA.append(float(r["grip_rad"]))
         qa, qb = lagged(QA, k, LAGS) + BIAS, lagged(QA, k + 1, LAGS) + BIAS
         ga, gb = lagged(GA, k, GLAG), lagged(GA, k + 1, GLAG)
@@ -872,7 +894,10 @@ if POLICY:
                "cup_asset": A.get("cup_asset", "assets/paper_cup/paper_cup.usd"), "bin": BIN_INFO},
               open(OUT / "physics_log.json", "w"))
     z = [r_["cup_xyz"][2] for r_ in log]
-    print(f"DONE closed loop frames {len(log)} cup z start {z[0]:.4f} max {max(z):.4f} end {z[-1]:.4f} xy end {log[-1]['cup_xyz'][:2]}", flush=True)
+    if z:
+        print(f"DONE closed loop frames {len(log)} cup z start {z[0]:.4f} max {max(z):.4f} end {z[-1]:.4f} xy end {log[-1]['cup_xyz'][:2]}", flush=True)
+    else:
+        print("DONE closed loop frames 0 (stopped before the first action)", flush=True)
     app.close(); sys.exit(0)
 
 last = N - 1 if not MAXF else min(N - 1, K0 + MAXF * STRIDE)

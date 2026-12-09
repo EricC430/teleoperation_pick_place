@@ -125,6 +125,10 @@ AP = 20.955
 
 E = json.load(open(Path(A["ep"]) / "episode.json"))
 SERVE = int(A.get("serve", "0"))
+# 2026-12-10: save_depth=1 also writes the simulator's metric depth (distance_to_image_plane = z along the optical axis, which a
+# lens distortion does not change) for both cameras: <cam>_depth/frame_NNNNN.png, uint16 millimetres, 0 = no surface. Sampled with the SAME
+# real-lens remap as the rgb but NEAREST, never interpolated (a blend across an edge is a depth that exists nowhere). Default 0 = nothing changes.
+SAVE_DEPTH = int(A.get("save_depth", "0"))
 if SERVE:   # the physics side writes its frame-0 log after the settle; wait for it
     import time as _time
     for _ in range(3600):
@@ -838,6 +842,16 @@ def build(stage, s, vdir):
     return links, oop, str(camf.GetPath()), str(camw.GetPath()), meshes
 
 
+def depth_mm(a_dep, mx, my):
+    """Annotator -> uint16 millimetres in the real-lens image. Non-finite (no surface / sky) and out-of-range -> 0."""
+    d = np.asarray(a_dep.get_data(), dtype=np.float32)
+    if d.ndim == 3:
+        d = d[..., 0]
+    d = np.where(np.isfinite(d) & (d > 0) & (d < 65.0), d, 0.0).astype(np.float32)
+    d = cv2.remap(np.ascontiguousarray(d), mx, my, cv2.INTER_NEAREST)   # NEAREST: no blended depth across an edge
+    return np.clip(np.rint(d * 1000.0), 0, 65535).astype(np.uint16)
+
+
 # ------------------------------------------------------------------------------------------------- serve (S10 closed loop)
 def serve_loop(links, oop, ann, vdir, s):
     import io, socket, struct
@@ -871,6 +885,8 @@ def serve_loop(links, oop, ann, vdir, s):
         out = {}
         for nm, (mx, my, key) in (("fl", (MX, MY, "front-left")), ("w", (MXw, MYw, "wrist"))):
             out[key] = cv2.remap(np.ascontiguousarray(np.asarray(ann[nm][0].get_data())[..., :3]), mx, my, cv2.INTER_LINEAR)
+            if SAVE_DEPTH:
+                out[key + "_depth_mm"] = depth_mm(ann_d[nm], mx, my)
         bio = io.BytesIO(); np.savez(bio, **out); d_ = bio.getvalue()
         conn.sendall(struct.pack(">I", len(d_)) + d_); n_req += 1
     print(f"RENDER client gone after {n_req} frames", flush=True)
@@ -903,11 +919,13 @@ for v in [int(x) for x in A["variants"].split(",")]:
     app.update()
     rp_fl = rep.create.render_product(pfl, (RW, RH)); rp_w = rep.create.render_product(pw, (RWw, RHw))
     print("RENDERMODE", carb.settings.get_settings().get("/rtx/rendermode"), carb.settings.get_settings().get("/rtx/pathtracing/totalSpp"), "rt2", carb.settings.get_settings().get("/persistent/rtx/modes/rt2/enabled"), "rtptBounces", carb.settings.get_settings().get("/rtx/rtpt/maxSpecularAndTransmissionBounces"), flush=True)
-    ann = {}
+    ann = {}; ann_d = {}
     for nm, rpd in (("fl", rp_fl), ("w", rp_w)):
         a_rgb = rep.AnnotatorRegistry.get_annotator("rgb"); a_rgb.attach([rpd])
         a_seg = rep.AnnotatorRegistry.get_annotator("instance_segmentation_fast", init_params={"colorize": False}); a_seg.attach([rpd])
         ann[nm] = (a_rgb, a_seg)
+        if SAVE_DEPTH:
+            a_dep = rep.AnnotatorRegistry.get_annotator("distance_to_image_plane"); a_dep.attach([rpd]); ann_d[nm] = a_dep
     # auto exposure: scale every light so that the front-left frame-0 mean grey lands on a sampled target
     tgt = U(rng, RC.get("brightness_target", [85, 175])); gain = 1.0
     if s.get("exposure_target"):   # override (2026-11-30): a fixed front-left frame-0 mean grey; the draw above still happens, so other variants are unchanged
@@ -965,6 +983,10 @@ for v in [int(x) for x in A["variants"].split(",")]:
                 rejected = f"black {key} frame (mean {im.mean():.2f})"
             fn = f"{key}/frame_{f:05d}.jpg"; cv2.imwrite(str(vdir / fn), im, [cv2.IMWRITE_JPEG_QUALITY, int(RC["jpeg_quality"])])
             rec[f"image_{key}"] = fn
+            if SAVE_DEPTH:
+                (vdir / f"{key}_depth").mkdir(exist_ok=True)
+                dfn = f"{key}_depth/frame_{f:05d}.png"
+                cv2.imwrite(str(vdir / dfn), depth_mm(ann_d[nm], mx, my)); rec[f"depth_{key}"] = dfn
             if A.get("save_masks", "0") == "1":   # S10: arm=1 / object=2 label image, same lens remap as the rgb (nearest)
                 try:
                     sd = a_seg.get_data(); seg = np.asarray(sd["data"]); idmap = sd["info"].get("idToLabels", {})
@@ -992,6 +1014,8 @@ for v in [int(x) for x in A["variants"].split(",")]:
             print(f"variant {v} frame {idx + 1}/{len(FRAMES)}", flush=True)
     for a_rgb, a_seg in ann.values():
         a_rgb.detach(); a_seg.detach()
+    for a_dep in ann_d.values():
+        a_dep.detach()
     rp_fl.destroy(); rp_w.destroy()
     s_out = {k: val for k, val in s.items() if not k.startswith("_")}
     manifest = {

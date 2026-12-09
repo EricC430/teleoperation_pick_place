@@ -317,7 +317,9 @@ def main():
                                  + ([f"override_file={GUEST_VOL}/omx_repo/sim/{Path(cfg['render']['override_file']).name}"]
                                     if cfg["render"].get("override_file") else [])
                                  + ([f"kit_args={cfg['render']['bottle_kit_args']}"]
-                                    if obj_by_id[oid].get("shape") == "bottle" and cfg["render"].get("bottle_kit_args") else []),
+                                    if obj_by_id[oid].get("shape") == "bottle" and cfg["render"].get("bottle_kit_args") else [])
+                                 # 2026-12-10: render.save_depth=1 -> <cam>_depth/frame_NNNNN.png (uint16 mm) beside the rgb; default off
+                                 + (["save_depth=1"] if cfg["render"].get("save_depth") else []),
                                  work / "logs" / f"render_{name}.log",
                                  timeout_s=1200 + 900 * len(vs))
         with cf.ThreadPoolExecutor(max(1, a.jobs - 1)) as ex:
