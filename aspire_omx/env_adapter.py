@@ -56,7 +56,8 @@ class OmxTaskRef:
 
 class OmxAdapter:
     def __init__(self, sim: SimConfig | None = None, obs: ObsConfig | None = None, *, joint_limits_rad=None,
-                 start_tolerance_rad: float = 0.1, settle_steps: int = 3, gripper_steps: int = 8):
+                 start_tolerance_rad: float = 0.1, settle_steps: int = 5, gripper_steps: int = 8,
+                 offset_correction: bool = True, offset_gain: float = 0.6):
         register_omx_embodiment()
         self.sim_cfg = sim or SimConfig()
         self.obs_cfg = obs or ObsConfig(repo_root=REPO)
@@ -67,6 +68,13 @@ class OmxAdapter:
         self.clamp = joint_limits_rad is not None
         self.start_tolerance_rad = start_tolerance_rad     # expected_start vs measured joints before a trajectory runs
         self.settle_steps = settle_steps                   # extra frames holding the last waypoint (servo lag)
+        # The servo model leaves a steady joint offset (lift ~2, flex ~2.7 deg, as the real follower does), so an open-loop command ends
+        # 10-20 mm from the target and ASPIRE's own tolerance checks (move_to_pose, move_to_joints/go_home) never pass. With
+        # offset_correction the adapter keeps a per-joint offset estimate: while the same target is commanded again (a hold: settle
+        # steps, move_to_joints' repeated steps) it integrates (target - measured) with gain offset_gain, and it adds the estimate to every
+        # command. What a servo loop's integral term does; False = raw open-loop behaviour.
+        self.offset_correction, self.offset_gain = offset_correction, offset_gain
+        self._bias = np.zeros(5)
         self.gripper_steps = gripper_steps                 # frames a set_gripper ramp lasts
         self._backend: SimBackend | None = None
         self._builder: ObservationBuilder | None = None
@@ -104,6 +112,7 @@ class OmxAdapter:
         dr_cfg = json.loads((REPO / "sim" / self.sim_cfg.dr_config).read_text())
         self._builder = ObservationBuilder(self.obs_cfg, dr_cfg["cameras"], self._backend.manifest_params)
         self._steps = 0
+        self._bias = np.zeros(5)
         self._q_prev = None
         self._ingest(raw)
         self._q_target = raw.q[:5].copy()
@@ -134,6 +143,20 @@ class OmxAdapter:
         raw = self._raw
         vel = np.zeros(5) if self._q_prev is None else (raw.q[:5] - self._q_prev) * self._backend.fps
         return self._builder.robot_state(raw.q, raw.link_poses_now, vel, raw.k / self._backend.fps)
+
+    # ---- optional hooks CapApi looks for with getattr (api.py _controller_step_limits / _planning_context) ----
+    def get_controller_metadata(self) -> dict:
+        """Per-tick limits for the built-in joint interpolation: 15 Hz, +-0.75 rad/s (= 0.05 rad per tick, the API's own cap).
+        Conservative guess, not a servo spec. [未確認]"""
+        fps = float(self._backend.fps) if self._backend is not None else 15.0
+        return {"action_lower_bounds": np.full(5, -0.75), "action_upper_bounds": np.full(5, 0.75), "control_frequency_hz": fps,
+                "control_period_s": 1.0 / fps, "arm_names": (ARM,)}
+
+    def get_planning_context(self):
+        from cap_harness.contracts import RobotPlanningContext
+        from .embodiment import OMX_JOINT_NAMES
+        return RobotPlanningContext(embodiment=OMX_EMBODIMENT, model="omx_f", joint_names={ARM: tuple(OMX_JOINT_NAMES)},
+                                    base_transforms={ARM: np.eye(4)}, end_effector_links={ARM: "end_effector_link"})
 
     def check_success(self) -> tuple[bool, dict]:
         """PROVISIONAL bottle-in-bin rule (aspire_omx/success.py), on the privileged object pose. For scoring episodes and the
@@ -184,7 +207,7 @@ class OmxAdapter:
             if not res.ok or res.terminated or res.truncated:
                 return self._exec_result(res, executed + (1 if res.ok else 0), W[-1])
             executed += 1
-        for _ in range(self.settle_steps):                                      # let the servo lag converge on the last waypoint
+        for _ in range(self.settle_steps):                                      # hold the last waypoint: servo lag and (with offset_correction) the offset estimate converge
             res = self._advance(W[-1], self._grip_target if g is None else float(g[-1]))
             if not res.ok or res.terminated or res.truncated:
                 return self._exec_result(res, executed + (1 if res.ok else 0), W[-1])
@@ -221,8 +244,12 @@ class OmxAdapter:
             c = np.clip(target, self._lo, self._hi)
             clamped = bool(np.any(c != target)); target = c
         grip = float(np.clip(grip, 0.0, 1.0))
-        raw = self._backend.step(target, self.obs_cfg.norm_to_grip_rad(grip))
+        holding = self.offset_correction and self._q_target is not None and bool(np.max(np.abs(target - self._q_target)) < np.radians(0.3))
+        cmd = target + self._bias if self.offset_correction else target
+        raw = self._backend.step(cmd, self.obs_cfg.norm_to_grip_rad(grip))
         self._q_target, self._grip_target = target.copy(), grip
+        if holding and raw is not None:
+            self._bias = np.clip(self._bias + self.offset_gain * (target - raw.q[:5]), -0.15, 0.15)
         self._steps += 1
         if raw is None:                                                          # the run's step budget is used up
             return StepResult(ok=True, observation=self.get_observation(), truncated=True,

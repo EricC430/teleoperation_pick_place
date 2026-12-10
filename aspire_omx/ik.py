@@ -31,10 +31,10 @@ sys.path.insert(0, str(REPO))
 from reach_logger import fk  # noqa: E402
 
 # SIM-frame limits [rad], from what the sim does (已查證 2026-12-10, live test): commanded to elbow 106 deg the sim stops at 98.2 deg, and
-# S10's 40 closed-loop logs never exceed elbow 99.3 / lift -120.9 deg. Elbow hi is therefore ~98.5 (= factory 90 + the fit's +8 deg
+# S10's 40 closed-loop logs never exceed elbow 99.3 / lift -120.9 deg. Elbow hi is therefore ~98.5-99.5 (the sim reset pose itself has 98.8) (= factory 90 + the fit's +8 deg
 # offset, 推論). Others: factory ranges (lift -120..90, wrist flex +-100, pan/roll wide); not measured in the sim frame. [未確認]
 # Pass the real limits to `OmxIK(limits_rad=...)` once measured. NOT the factory table as is (other frame, see env_adapter).
-DEFAULT_LIMITS = (np.radians([-270.0, -121.0, -120.0, -100.0, -270.0]), np.radians([270.0, 90.0, 98.5, 100.0, 270.0]))
+DEFAULT_LIMITS = (np.radians([-270.0, -121.0, -120.0, -100.0, -270.0]), np.radians([270.0, 90.0, 99.5, 100.0, 270.0]))
 
 
 def pose_to_matrix(position, quaternion_wxyz) -> np.ndarray:
