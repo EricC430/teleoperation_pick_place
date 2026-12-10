@@ -3,7 +3,7 @@
 What `cap-harness run` does, for the OMX adapter (cap-harness' runner has a closed benchmark list; ASPIRE is not modified).
 Needs the SAM3 service:  scripts/aspire_omx_sam3_service.sh start
     uv run --no-project --with numpy --with scipy --with requests --with opencv-python-headless --with pillow \
-        --with imageio --with imageio-ffmpeg python -I scripts/aspire_omx_run.py --seeds 0,1,2,3
+        --with imageio --with imageio-ffmpeg --with trimesh --with python-fcl python -I scripts/aspire_omx_run.py --seeds 0,1,2,3
 
 Each run directory is printed; <out>/summary_<stamp>.json has one row per seed. `held` and `success` come from the sim's
 object pose (privileged): they score the run and are never visible to the program.

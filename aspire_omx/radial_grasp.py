@@ -10,6 +10,7 @@ move_to_pose. The pre-grasp is the grasp position plus metadata["pre_grasp_offse
   "along": back along the tool x axis (the normal case);
   "above": straight up, jaws open, then down around the object. Used only when no "along" grasp is reachable: closer than ~22 cm to the
            pan axis there is no forward-facing solution 8 cm (or even 5 cm) back, and the wrist has to point level or down.
+A candidate is dropped if the arm would run into itself anywhere along pre-grasp -> grasp -> lift (selfcollision.py).
 
 Assumptions (the object, as seen by ONE camera):
   - upright and roughly round in plan view: its width across the line of sight is also its depth, so the axis is half a width
@@ -28,6 +29,7 @@ from scipy.spatial.transform import Rotation as Rot
 
 from .embodiment import BASE_FRAME
 from .ik import FORWARD_LIMITS, OmxIK, fk
+from .selfcollision import SelfCollision
 
 # (pitch DOWN [deg], negative = the tool points slightly up; height offset from the nominal grasp height [m]), best first
 VARIANTS = ((-10, 0.0), (-5, 0.0), (-15, 0.0), (-10, -0.015), (-10, 0.015), (0, 0.0), (-20, 0.0), (-5, -0.015), (0, -0.03))
@@ -41,11 +43,22 @@ class RadialGraspProvider:
         """camera_position: () -> (3,) position in robot_base of the camera the point cloud comes from."""
         self.camera_position = camera_position
         self.ik = ik or OmxIK(FORWARD_LIMITS, n_random_seeds=4)
+        self.collision = SelfCollision()
         self.height_fraction, self.height_range_m = height_fraction, height_range_m
         self.retreat_m, self.above_m, self.lift_m, self.max_width_m = retreat_m, above_m, lift_m, max_width_m
         # end_effector_link is the fingerTIP line, ~16-19 mm ahead of the middle of the pads (grasp.py). With the tips ON the axis the
         # pads close behind it and squeeze a round object out forward (seen 2026-12-10, seed 0: jaws closed to empty).
         self.tip_past_axis_m = tip_past_axis_m
+
+    def _runs_into_itself(self, solve, ends, pre, T, lift) -> bool:
+        """The solved end poses plus the points a program passes through between them (straight Cartesian lines)."""
+        between = []
+        for a, b, fractions in ((pre, T, (0.25, 0.5, 0.75)), (T, lift, (0.5,))):
+            for f in fractions:
+                M = a.copy()
+                M[:3, 3] = (1 - f) * a[:3, 3] + f * b[:3, 3]
+                between.append(solve(M))
+        return any(self.collision.colliding_pairs(r.joint_positions) for r in [*ends, *between] if r.ok)
 
     def generate_grasps(self, point_cloud, *, scene_point_cloud=None, geometry=None, max_candidates=None):
         from cap_harness.contracts import GraspCandidate, GraspSet
@@ -69,7 +82,7 @@ class RadialGraspProvider:
         view /= np.linalg.norm(view)
         across = np.array([-view[1], view[0]])
 
-        out, rejected = [], {"thin_slice": 0, "too_wide": 0, "unreachable": 0}
+        out, rejected = [], {"thin_slice": 0, "too_wide": 0, "unreachable": 0, "self_collision": 0}
         plan = [("along", v) for v in VARIANTS] + [("above", v) for v in ABOVE_VARIANTS]
         for rank, (mode, (pitch_deg, dz)) in enumerate(plan):
             if mode == "above" and out:
@@ -95,8 +108,13 @@ class RadialGraspProvider:
             pre[:3, 3] += pre_offset
             lift[2, 3] += self.lift_m
             state = SimpleNamespace(joint_positions={"primary": np.array([yaw, -0.5, 0.5, 0.5, 0.0])})
-            if not all(self.ik.solve_ik(matrix_to_pose(M, frame=BASE_FRAME), state).ok for M in (pre, T, lift)):
+            solve = lambda M: self.ik.solve_ik(matrix_to_pose(M, frame=BASE_FRAME), state)  # noqa: E731
+            ends = [solve(M) for M in (pre, T, lift)]
+            if not all(r.ok for r in ends):
                 rejected["unreachable"] += 1
+                continue
+            if self._runs_into_itself(solve, ends, pre, T, lift):
+                rejected["self_collision"] += 1
                 continue
             out.append(GraspCandidate(pose=matrix_to_pose(T, frame=BASE_FRAME), score=1.0 - 0.05 * rank, width_m=width,
                                       approach_distance_m=float(np.linalg.norm(pre_offset)),
