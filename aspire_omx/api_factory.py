@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .ik import OmxIK
+from .ik import FORWARD_LIMITS, OmxIK
 
 
 def omx_tool_registry():
@@ -37,7 +37,7 @@ def build_api(adapter, *, ik: OmxIK | None = None, segmentation_provider=None, g
         adapter,
         segmentation_provider=segmentation_provider,
         grasp_providers=grasp_providers,
-        ik_providers={"pyroki": ik or OmxIK()},
+        ik_providers={"pyroki": ik or OmxIK(FORWARD_LIMITS)},
         default_motion_strategy=MotionStrategy(ik_solver="pyroki", trajectory_planner="interpolation", pose_planner="composed"),
         default_camera="front-left",
         home_joint_positions=home_joint_positions,

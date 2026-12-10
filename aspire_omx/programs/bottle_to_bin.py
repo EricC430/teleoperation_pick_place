@@ -4,18 +4,10 @@ import math
 
 PROMPT = "bottle"
 OPEN = 0.51          # gripper opening for a ~7 cm object (1.0 is wider than needed, 0.40 touches the bottle)
+OPEN_ABOVE = 0.7     # wider when coming down from above, so the fingers clear the bottle
 # Release over the bin, joint angles [deg] of joint1..4: the median of the 3 successful S10 sim closed-loop episodes at the moment
 # the gripper opened (tool pitched ~38 deg UP; a level or downward wrist cannot reach above this bin).
 BIN_PAN, BIN_LIFT, BIN_ELBOW, BIN_FLEX = -99.0, -25.0, -29.0, 11.0
-
-
-def tool_x(q):
-    w, x, y, z = q
-    return (1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y))
-
-
-def offset(position, direction, distance):
-    return [float(position[i]) + distance * direction[i] for i in range(3)]
 
 
 def move(position, quaternion, label):
@@ -47,15 +39,14 @@ if not grasps.ok:
     raise ValueError("no grasp: " + grasps.error.message)
 g = grasps.grasps[0]
 quat = g.pose.quaternion_wxyz
-approach = tool_x(quat)
+pre = g.metadata["pre_grasp_offset_m"]      # back along the tool, or straight up when the object is close to the base
 grasp_p = [float(v) for v in g.pose.position]
-print("grasp at", [round(v, 3) for v in grasp_p], "width", round(g.width_m, 3), "pitch", g.metadata["pitch_deg"])
+print("grasp at", [round(v, 3) for v in grasp_p], "width", round(g.width_m, 3), "pitch", g.metadata["pitch_deg"], g.metadata["approach"])
 
-set_gripper(OPEN)
-move(offset(grasp_p, approach, -g.approach_distance_m), quat, "pre-grasp")
-# approach along a straight Cartesian line: one long joint-space move sweeps the object away
-for i in (3, 2, 1, 0):
-    move(offset(grasp_p, approach, -g.approach_distance_m * i / 4), quat, "approach")
+set_gripper(OPEN_ABOVE if g.metadata["approach"] == "above" else OPEN)
+# pre-grasp, then a straight Cartesian line to the grasp: one long joint-space move sweeps the object away
+for i in (4, 3, 2, 1, 0):
+    move([grasp_p[j] + pre[j] * i / 4 for j in range(3)], quat, "pre-grasp" if i == 4 else "approach")
 close_gripper()
 for h in (0.04, 0.08):
     move([grasp_p[0], grasp_p[1], grasp_p[2] + h], quat, "lift")
@@ -68,4 +59,4 @@ move_joints_smoothly([math.radians(BIN_PAN)] + up[1:], "swing to bin")
 open_gripper()
 for attempt in range(3):    # give the object time to fall and settle
     set_gripper(1.0)
-result = {"grasp": grasp_p, "pitch_deg": g.metadata["pitch_deg"], "width_m": g.width_m}
+result = {"grasp": grasp_p, "approach": g.metadata["approach"], "pitch_deg": g.metadata["pitch_deg"], "width_m": g.width_m}

@@ -36,6 +36,10 @@ from reach_logger import fk  # noqa: E402
 # Pass the real limits to `OmxIK(limits_rad=...)` once measured. NOT the factory table as is (other frame, see env_adapter).
 DEFAULT_LIMITS = (np.radians([-270.0, -121.0, -120.0, -100.0, -270.0]), np.radians([270.0, 90.0, 99.5, 100.0, 270.0]))
 
+# Forward-facing solutions only: pan within +-100 deg and roll within +-90 deg. With the full ranges, a target close to the base gets
+# an over-the-shoulder solution (pan turned ~180 deg) that the arm does not reach (2026-12-10 baseline, 4 of 4 checked).
+FORWARD_LIMITS = (np.radians([-100.0, -121.0, -120.0, -100.0, -90.0]), np.radians([100.0, 90.0, 99.5, 100.0, 90.0]))
+
 
 def pose_to_matrix(position, quaternion_wxyz) -> np.ndarray:
     w, x, y, z = quaternion_wxyz
