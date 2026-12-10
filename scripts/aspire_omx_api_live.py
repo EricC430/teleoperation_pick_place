@@ -37,7 +37,7 @@ try:
     used('unreachable'); rg = api.close_gripper(); g = api.get_robot_state().gripper_positions["primary"]; check("close_gripper", g < 0.3, f"reading {g:.2f}")
     rg = api.open_gripper(); g = api.get_robot_state().gripper_positions["primary"]; check("open_gripper", g > 0.2, f"reading {g:.2f}")
     used('open'); rh = api.go_home(); ph, _ = ee(api); check("go_home returns near the start pose", rh.ok and np.linalg.norm(ph - p0) < 0.02, f"ok={rh.ok}, {np.linalg.norm(ph - p0) * 1000:.1f} mm" + (f", {rh.error.message}" if rh.error else ""))
-    print("check_success:", ad.check_success(), "| steps", ad._steps, "of", a.max_steps)
+    print("check_success:", ad.success_details(), "| steps", ad._steps, "of", a.max_steps)
 finally:
     ad.close()
 print("\nFAILED:", fails if fails else "none"); sys.exit(1 if fails else 0)

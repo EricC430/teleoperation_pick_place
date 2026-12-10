@@ -10,8 +10,8 @@ Switches live in SimConfig: ``no_image_delay()`` (fl/wr image delay 0), ``ideal_
 Conventions: one ``step`` = one 1/15 s frame; joint targets are URDF radians (joint1..5); gripper is normalised 0 (closed) .. 1
 (open) through ObsConfig's range. See observation.py / replay_reader.py for frames, depth and what is unverified.
 
-NOT implemented here (and not needed for a plain run): ``check_success()``, ``get_planning_context`` / ``ik_request`` hooks (the
-PyRoki service still serves a Panda), synchronized multi-arm trajectories (single arm).
+NOT implemented here: the ``ik_request`` hook (the PyRoki service still serves a Panda), synchronized multi-arm trajectories
+(single arm).
 """
 
 from __future__ import annotations
@@ -57,8 +57,9 @@ class OmxTaskRef:
 class OmxAdapter:
     def __init__(self, sim: SimConfig | None = None, obs: ObsConfig | None = None, *, joint_limits_rad=None,
                  start_tolerance_rad: float = 0.1, settle_steps: int = 5, gripper_steps: int = 8,
-                 offset_correction: bool = True, offset_gain: float = 0.6):
+                 offset_correction: bool = True, offset_gain: float = 0.6, run_observer=None):
         register_omx_embodiment()
+        self.run_observer = run_observer                   # cap_harness.artifacts.RunRecorder (on_reset / before_step / after_step), or None
         self.sim_cfg = sim or SimConfig()
         self.obs_cfg = obs or ObsConfig(repo_root=REPO)
         # joint_limits_rad = (lo[5], hi[5]) in the SIM frame (URDF radians). None = no clamp. Not the factory table of
@@ -117,6 +118,8 @@ class OmxAdapter:
         self._ingest(raw)
         self._q_target = raw.q[:5].copy()
         self._grip_target = self.obs_cfg.grip_to_norm(raw.q[5])
+        if self.run_observer is not None:
+            self.run_observer.on_reset(self.get_observation(), {"seed": self._seed, "object": "bottle"})   # no object position: privileged
         return self.get_observation()
 
     def close(self) -> None:
@@ -158,9 +161,13 @@ class OmxAdapter:
         return RobotPlanningContext(embodiment=OMX_EMBODIMENT, model="omx_f", joint_names={ARM: tuple(OMX_JOINT_NAMES)},
                                     base_transforms={ARM: np.eye(4)}, end_effector_links={ARM: "end_effector_link"})
 
-    def check_success(self) -> tuple[bool, dict]:
+    def check_success(self) -> bool:
         """PROVISIONAL bottle-in-bin rule (aspire_omx/success.py), on the privileged object pose. For scoring episodes and the
-        iterative-debugging loop; never exposed to a generated program."""
+        iterative-debugging loop; never exposed to a generated program. Returns a plain bool: ASPIRE's runner does bool() on it."""
+        return self.success_details()[0]
+
+    def success_details(self) -> tuple[bool, dict]:
+        """Same rule, with the numbers behind it. Privileged, like check_success()."""
         self._require_raw()
         return bin_success(self._cup_hist)
 
@@ -246,16 +253,24 @@ class OmxAdapter:
         grip = float(np.clip(grip, 0.0, 1.0))
         holding = self.offset_correction and self._q_target is not None and bool(np.max(np.abs(target - self._q_target)) < np.radians(0.3))
         cmd = target + self._bias if self.offset_correction else target
+        action = None
+        if self.run_observer is not None:
+            action = RobotAction({ARM: ArmCommand(mode="joint_position", target=target, gripper_position=grip, embodiment=OMX_EMBODIMENT)})
+            self.run_observer.before_step(action)                                 # raises StepLimitReached past the recorder's budget
         raw = self._backend.step(cmd, self.obs_cfg.norm_to_grip_rad(grip))
         self._q_target, self._grip_target = target.copy(), grip
         if holding and raw is not None:
             self._bias = np.clip(self._bias + self.offset_gain * (target - raw.q[:5]), -0.15, 0.15)
         self._steps += 1
         if raw is None:                                                          # the run's step budget is used up
-            return StepResult(ok=True, observation=self.get_observation(), truncated=True,
-                              diagnostics={"stale_observation": True, "steps": self._steps, "clamped": clamped})
-        self._ingest(raw)
-        return StepResult(ok=True, observation=self.get_observation(), diagnostics={"k": raw.k, "steps": self._steps, "clamped": clamped})
+            res = StepResult(ok=True, observation=self.get_observation(), truncated=True,
+                             diagnostics={"stale_observation": True, "steps": self._steps, "clamped": clamped})
+        else:
+            self._ingest(raw)
+            res = StepResult(ok=True, observation=self.get_observation(), diagnostics={"k": raw.k, "steps": self._steps, "clamped": clamped})
+        if self.run_observer is not None:
+            self.run_observer.after_step(action, res)
+        return res
 
     def _ingest(self, raw: RawObs) -> None:
         self._q_prev = None if self._raw is None else self._raw.q[:5].copy()

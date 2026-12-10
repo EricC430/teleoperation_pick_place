@@ -14,6 +14,21 @@ import numpy as np
 from .ik import OmxIK
 
 
+def omx_tool_registry():
+    """ToolRegistry for `api.register_tools()`. CapApi also offers the adapter's get_controller_metadata hook as the extension
+    "omx.get_controller_metadata", and ASPIRE's registry refuses any prefix but its own embodiments; programs do not need it, so
+    omx.* extensions are skipped (CapApi still reads the hook directly)."""
+    from cap_harness.registry import ToolRegistry
+
+    class OmxToolRegistry(ToolRegistry):
+        def register(self, function=None, *, name=None, **kw):
+            if name and name.startswith("omx."):
+                return None
+            return super().register(function, name=name, **kw)
+
+    return OmxToolRegistry()
+
+
 def build_api(adapter, *, ik: OmxIK | None = None, segmentation_provider=None, grasp_providers=None, home_joint_positions=None, **kw):
     from cap_harness.api import CapApi
     from cap_harness.contracts import MotionStrategy

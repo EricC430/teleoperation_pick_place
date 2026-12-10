@@ -87,7 +87,7 @@ try:
     rl = ik_loose.solve_ik(matrix_to_pose(Tl, frame="robot_base"), api.get_robot_state())
     if rl.diagnostics["pos_error_m"] <= 0.005:
         api.move_to_joints(rl.joint_positions, tolerance=0.02, max_steps=200); z1 = bottle()[2]
-        print(f"lift 6 cm: bottle z {z0 * 100:.1f} -> {z1 * 100:.1f} cm (rise {(z1 - z0) * 100:.1f}); check_success {ad.check_success()[0]}; held = {(z1 - z0) > 0.03}")
+        print(f"lift 6 cm: bottle z {z0 * 100:.1f} -> {z1 * 100:.1f} cm (rise {(z1 - z0) * 100:.1f}); check_success {ad.check_success()}; held = {(z1 - z0) > 0.03}")
     else:
         print("lift IK failed")
     print("steps", ad._steps, "of", a.max_steps)

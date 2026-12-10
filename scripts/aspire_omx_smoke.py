@@ -76,7 +76,7 @@ def main():
         check("step returns a new frame", ok3 and k3 == 3, f"k={k3}")
         check("holding still keeps the arm within 3 deg (servo bias allowed)", dq < np.radians(3.0), f"{np.degrees(dq):.2f} deg (after 3 steps)")
 
-        okc, dc = ad.check_success()
+        okc, dc = ad.success_details()
         check("check_success runs and says False for a bottle on the table", okc is False and dc["inside"] is False and "horizontal_to_bin_m" in dc, f"horiz {dc['horizontal_to_bin_m']:.2f} m, z {dc['z_m']:.3f}")
 
         # 2) joint1 sweep by +0.2 rad over 1 s, as a Trajectory sampled at 10 Hz (adapter resamples to 15 Hz)

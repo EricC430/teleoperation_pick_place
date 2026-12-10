@@ -105,7 +105,7 @@ def run(seed):
                 q_now = api.get_robot_state().joint_positions["primary"]; r5 = follow(np.linspace(q_now, placed[0], 24)); R["carry_joint_err_deg"] = round(float(np.degrees(r5.final_errors.get("primary", 0))), 1)
                 api.open_gripper()
                 for _ in range(10): ad._advance(ad._q_target, ad._grip_target)          # let it fall and settle
-                ok, d = ad.check_success(); R["success"] = bool(ok); R["final"] = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in d.items()}; return R
+                ok, d = ad.success_details(); R["success"] = bool(ok); R["final"] = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in d.items()}; return R
         R["fail"] = f"no candidate passed IK + approach (tried {tried}); counts per tier {R['n_tier']}"
         return R
     except Exception as e:
