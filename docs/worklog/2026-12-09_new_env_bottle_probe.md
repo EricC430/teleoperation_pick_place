@@ -16,6 +16,7 @@
 | 環境 | 車上（左右有擋板，中途拿掉）。燈光、背景沒記錄 `未記錄`；episode_meta 的 `env_light`／`env_bg` 是範本值（宿舍），**不是今天的實際環境** |
 | 資料 | `D:\hf\lerobot\ericc430\` 下有集數的 8 份（400k `_162229`、`_163408`；r164s96 原瓶 `_154548`、`_161813`；`bottle_color_cyan_*` 2 份、`bottle_shape_cclemon_*`、`distractor_tissue_*`，各份集數見 §現象），12/09 上 Hub（private，同名 repo `ericc430/<資料夾名>`，含影片；每份本機 7 檔＝Hub 8 檔扣 `.gitattributes` `[已查證]`）。0 集的幾場沒傳。CSV 同名在 `episode_meta/` |
 | port／相機 | COM8、手腕 index 2（config record 全部相同 `[已查證]`） |
+| 前視相機位置 | **中途動過**：`_154548`、`_161813`、`_162229` 各不相同（`_162229` e0→e1 也動過），前三場有方格紙；`_163408` 起固定。手臂用繩綁在車上。見 `2026-12-09_floor1209_scene.md` §12/09 實機畫面的事實 |
 
 ## 現象
 

@@ -1,0 +1,132 @@
+{
+ "_doc": "S10 '12/09 floor' scene (2026-12-09, Boyu: build the 12/09 real test environment in sim, keeping the dorm layout -- camera, arm, bin, back wall and side wall positions are the dorm ones from dr_scene_s10_real_like_room_wood_bottle.json; only the LOOK is 12/09). 12/09 real setup: arm on a cart, objects on the floor (light grey laminate), white wardrobe ahead. Reference look = median of the 14 front-left frame-0 images from _163408 on (camera did not move from then; the first three runs had other camera poses and a grid mat). Not modelled: laundry basket, detergent bottle, person, cart frame, side panels, grid mat, wardrobe door seam, distractors. Built by Claude (outputs/s10_room_1209/, gitignored).",
+ "_ground_note": "floor_1209.png: 0.41 m square of the 12/09 median floor (image x 35-560, y 237-370), rectified with a camera solved from the bottle's known 23 cm height (3 bottles: height 0.183 m above the floor, pitch 15.5 deg, roll assumed 0; leave-one-out 0.16-0.20 m, 13-17 deg), flat-fielded, mirrored 2x2 -> tile 0.82 m. Scale therefore about +-10 % (推論). Far rows are upsampled (blurred); mirroring makes chevrons.",
+ "_cup_note": "real_cup: white upper wall, dark brown band on the lower 0.45 (measured on the frame-0 crop); the real coffee-bean print on the white part is not reproduced",
+ "_riser_note": "12/09 (Boyu): the arm sits on the CART BODY (brown) and is tied down with a white rope because there is no suitable C-clamp; the rope is laid differently each time, so it is NOT modelled. Dorm riser geometry kept. Colour: the brown of the 12/09 median wrist frame 0 (linear 0.065, 0.042, 0.022) gave a wrist mean grey of 30.6 vs real 72.6 (the real brightness comes mostly from the rope); scaled x6.7 in linear ((72.6/30.6)^2.2) so that only the wrist MEAN brightness matches -- the cart looks lighter than it is and the layout of the wrist image does not match.",
+ "_bin_note": "liner = the real green bag; outer colour not checked (未確認)",
+ "_exposure_note": "goal: rendered front-left frame-0 mean grey = 78 (12/09 real median, stable-camera runs; dorm scene 125). The exposure is set on a neutral 0.35 ground (dr_render.py) and this floor is darker, so target 78 gave a final mean of 57.9; target raised to 109 (= 78 x 78/57.9, sRGB ~ light^(1/2.2)) to land the final frame on 78.",
+ "arm_skin": "black",
+ "object_kind": "real_cup",
+ "mode": "studio",
+ "hdri": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Assets/Skies/Studio/photo_studio_01_4k.hdr",
+ "ground": {
+  "texture": "/workspace/test_isaaclab/s10_action_track/textures/floor_1209.png",
+  "tile_m": 0.82,
+  "roughness": 0.6
+ },
+ "dome": {
+  "intensity": 1000,
+  "exposure": 0,
+  "temperature": 6000,
+  "rotation_deg": 0
+ },
+ "lights": [],
+ "sun": null,
+ "props": [],
+ "front_left_jitter": {
+  "t": [
+   0,
+   0,
+   0
+  ],
+  "r": [
+   0,
+   0,
+   0
+  ]
+ },
+ "riser_color": [
+  0.43,
+  0.28,
+  0.15
+ ],
+ "bin_colors": {
+  "outer": [
+   0.3,
+   0.3,
+   0.32
+  ],
+  "liner": [
+   0.25,
+   0.6,
+   0.35
+  ]
+ },
+ "exposure_target": 109,
+ "_room_note": "positions = dorm (unchanged on purpose). wall = wardrobe doors (12/09 linear median), 'curtain' reused as the wardrobe plinth: flat band 0-0.155 m (measured on 10 columns of the 12/09 median with the solved camera, spread 0.2 cm), plinth colour linear median. Side wall colour is a guess (12/09 right side is a laundry basket and the cart). floor_z ~0: the objects stand on the floor.",
+ "room": {
+  "back_wall": {
+   "point": [
+    0.5361,
+    -0.0164
+   ],
+   "normal": [
+    -0.999,
+    0.044
+   ]
+  },
+  "side_wall": {
+   "corner": [
+    0.4964,
+    -0.9183
+   ]
+  },
+  "table": {
+   "back_right": [
+    0.4964,
+    -0.9183
+   ]
+  },
+  "table_size": [
+   6.0,
+   6.0
+  ],
+  "floor_z": -0.003,
+  "wall_height": 2.5,
+  "wall_color": [
+   0.13,
+   0.136,
+   0.125
+  ],
+  "side_wall_color": [
+   0.01,
+   0.02,
+   0.012
+  ],
+  "floor_color": [
+   0.136,
+   0.141,
+   0.125
+  ],
+  "curtain": {
+   "from_along": -1.0,
+   "to_along": 4.0,
+   "bottom_z": 0.0,
+   "top_z": 0.155,
+   "offset_m": 0.004,
+   "pleat_m": 0.1,
+   "pleat_depth_m": 0.0,
+   "color": [
+    0.082,
+    0.084,
+    0.056
+   ]
+  }
+ },
+ "bottle": {
+  "label": true,
+  "label_color": [
+   0.9,
+   0.68,
+   0.05
+  ],
+  "cap_color": [
+   0.9,
+   0.68,
+   0.05
+  ],
+  "label_height_frac": 1.0
+ },
+ "_bottle_note": "label/cap colour: 11/17 18:41 bottle rollout ep17 front-left frame 0, shaded side sRGB 0.54/0.40/0.02, scaled x1.65 like the cup band (推論)",
+ "boxes": []
+}

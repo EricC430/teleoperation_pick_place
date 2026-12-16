@@ -1,0 +1,527 @@
+{
+ "_doc": "Domain-randomized sim replay collection (docs/specs/S9_sim_dr_collect.md). Read by scripts/dr_collect.py, sim/dr_objects.py, sim/dr_render.py. URLs are the Isaac Sim 5.1 asset server; the container caches what it fetches.",
+ "seed": 20261031,
+ "variants_per_replay": 1,
+ "physics_replay": {
+  "intr": "calibration/2026-10-07_camera_intrinsics_front-left.json",
+  "ext": "calibration/2026-10-14_camera_extrinsics_front-left.json",
+  "expected_config": "sim/dr_expected_config.json",
+  "extra": {
+   "selfcol": "1",
+   "finger_coll": "sdf",
+   "finger_links": "link0,link1,link2,link3,link4,link5,link6,link7",
+   "phys_hz": "480",
+   "start_ramp_steps": "300"
+  },
+  "_extra_note": "self-collision on, SDF colliders on every robot link (= physics_replay.py defaults since 2026-10-31): 10-14 closed loop 28/30 real successes lifted, 1/6 real misses lifted (docs/worklog/2026-10-31_sim_dr_pipeline.md)",
+  "_phys_hz_note": "480 Hz since 2026-11-01: at 120 Hz the fingers go through the 1 mm cup wall in every tested replay (sim/penetration.py); 240 Hz in 2 of 5; 480 Hz in 0 of 5 (docs/worklog/2026-10-31_sim_dr_pipeline.md). ~4x slower."
+ },
+ "cameras": {
+  "front_left_intr": "calibration/2026-10-07_camera_intrinsics_front-left.json",
+  "front_left_ext": "calibration/2026-10-14_camera_extrinsics_front-left.json",
+  "wrist_intr": "calibration/2026-10-07_camera_intrinsics_wrist.json",
+  "wrist_ext": "calibration/2026-10-30_camera_extrinsics_wrist_cad_lens.json",
+  "front_left_jitter_m": 0.0,
+  "front_left_jitter_rad": 0.0,
+  "wrist_near_m": 0.0002,
+  "_near_note": "2026-11-21: was the default 0.005. The wrist lens sits 0.4-3 mm from the bottle shell / 3 mm above the cap top in grasps, so a 5 mm near plane cut the cap and shoulder away. 1 mm still clipped ~52% of an opaque-shell view (rec ep09 f400); 0.2 mm clipped none (outputs/bottle_demo_penetration/cap/op1_near_sweep.jpg). A real pinhole camera has no near plane.",
+  "render_lag_frames": 0.0,
+  "_lag_note": "the real image lags the joint reading by ~0.75 frame (docs/worklog/2026-10-31_wrist_cup_offset.md section 6); 0 = render the pose of the same frame"
+ },
+ "render": {
+  "_bottle_kit_args_doc": "2026-11-14 (Boyu + Claude): bottles render in RTX Real-Time 2.0. The legacy real-time mode (Isaac Sim 5.1 default) draws the OmniGlass PET black at the bottom and inside the label top; Real-Time 2.0 removes the bottom one at about the same speed (40 frames: 31 s vs 32 s); path tracing removes both but is 6-7x slower (Boyu: not worth it). Cups have no glass and stay on the legacy mode.",
+  "bottle_kit_args": "--/persistent/rtx/modes/rt2/enabled=true",
+  "subframes": 4,
+  "first_subframes": 32,
+  "jpeg_quality": 95,
+  "stride": 1,
+  "max_frames": 0,
+  "brightness_target": [
+   100,
+   170
+  ],
+  "brightness_iters": 6,
+  "_brightness_note": "auto exposure: every light is scaled until the front-left frame-0 mean grey lands on a target drawn from this range (real 10/14 front-left: p10/p50/p90 129/138/142; wrist 97/126/154). 2026-10-31 without it: 90-216, one studio variant 52% saturated | 2026-11-05: measured on a neutral mid-grey ground (a dark ground now stays dark); range raised 80-160 -> 100-170 because dark grounds pulled frames to ~60",
+  "override_file": "sim/dr_scene_s10_floor_1209_bottle.json"
+ },
+ "objects": {
+  "_doc": "geometry = physics-relevant variants (each one is validated by its own physics replay); appearance = visual only",
+  "bottle_appearance": {
+   "_doc": "2026-11-13 (EricC430 + Boyu, after D033): look of 'shape': 'bottle' objects in sim/dr_render.py instead of the cup kinds below. PET part clear or lightly tinted; cap always opaque; label sleeve with label_prob, otherwise a fully clear bottle (allowed on purpose). Empty bottles only (no liquid: the real ones are empty). The real 御茶園 590 ml has a full-wrap yellow label, clear shoulder, yellow cap (docs/worklog/2026-11-11_bottle_model.md); its label height was not measured. pet_material 'glass' = OmniGlass thin_walled on the closed PET surface, 'pbr_opacity' = OmniPBR with opacity (no refraction): which one looks right is 未確認 until rendered on the 4090. pet_ior 1.57 = typical PET (推論, not measured).",
+   "pet_material": "glass",
+   "pet_material_labelled": "pbr_opacity",
+   "_doc_2026_11_14": "2026-11-14 (Boyu + Claude): PET colorless only (Boyu: an empty clear bottle has no colour; a tinted glass PET looked like a coloured glass bottle or one with liquid), was clear / clear / light blue / light green with jitter 0.02. pet_fast_refraction_shadow sets primvars:enableFastRefractionShadow on the PET: with an ordinary shadow the PET shadowed like an opaque solid (dark foot below the label, black bottle shadow); with it the foot is see-through and the shadow is light (RT 2.0, cl_ep00 v3, outputs/bottle_look_test/diag_wrist_shadow.jpg). pet_material_labelled (Boyu + EricC430, 2026-11-14): a labelled bottle uses pbr_opacity (opacity pbr_opacity), a fully clear one stays glass; with glass the inside of a labelled bottle seen from the wrist camera renders black in Real-Time 2.0 (the real one is bright), pbr_opacity makes it grey and the PET slightly milky from the front.",
+   "pet_tints": [
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "pet_tint_jitter": 0.0,
+   "pet_fast_refraction_shadow": true,
+   "pet_roughness": [
+    0.0,
+    0.05
+   ],
+   "pet_ior": 1.57,
+   "pbr_opacity": 0.15,
+   "cap_colors": [
+    [
+     0.95,
+     0.8,
+     0.1
+    ],
+    [
+     0.95,
+     0.95,
+     0.95
+    ],
+    [
+     0.1,
+     0.3,
+     0.8
+    ],
+    [
+     0.8,
+     0.1,
+     0.1
+    ],
+    [
+     0.1,
+     0.55,
+     0.2
+    ],
+    [
+     0.1,
+     0.1,
+     0.1
+    ]
+   ],
+   "cap_random_prob": 0.3,
+   "cap_roughness": [
+    0.3,
+    0.6
+   ],
+   "label_prob": 0.7,
+   "label_zone_frac": [
+    0.03,
+    1.0
+   ],
+   "label_height_frac": [
+    0.25,
+    1.0
+   ],
+   "label_roughness": [
+    0.3,
+    0.7
+   ]
+  },
+  "geometry": [
+   {
+    "id": "cup_ref",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.093,
+    "wall": 0.001,
+    "mass": 0.012,
+    "mu_s": 1.2,
+    "mu_d": 0.9,
+    "_note": "= assets/paper_cup/paper_cup.usd (checked in objects.json)"
+   },
+   {
+    "id": "cup_narrow",
+    "top_dia": 0.07,
+    "bot_dia": 0.047,
+    "height": 0.088,
+    "wall": 0.001,
+    "mass": 0.01,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_wide",
+    "top_dia": 0.08,
+    "bot_dia": 0.053,
+    "height": 0.098,
+    "wall": 0.001,
+    "mass": 0.014,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_tall",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.105,
+    "wall": 0.001,
+    "mass": 0.013,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_short",
+    "top_dia": 0.075,
+    "bot_dia": 0.052,
+    "height": 0.08,
+    "wall": 0.001,
+    "mass": 0.01,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_heavy",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.093,
+    "wall": 0.001,
+    "mass": 0.03,
+    "mu_s": 1.2,
+    "mu_d": 0.9
+   },
+   {
+    "id": "cup_plastic",
+    "top_dia": 0.075,
+    "bot_dia": 0.05,
+    "height": 0.093,
+    "wall": 0.001,
+    "mass": 0.008,
+    "mu_s": 0.6,
+    "mu_d": 0.45
+   },
+   {
+    "id": "tumbler",
+    "top_dia": 0.072,
+    "bot_dia": 0.062,
+    "height": 0.09,
+    "wall": 0.0015,
+    "mass": 0.02,
+    "mu_s": 0.8,
+    "mu_d": 0.6
+   }
+  ],
+  "appearance": {
+   "kinds": {
+    "printed_paper": 0.35,
+    "plain_paper": 0.15,
+    "plastic": 0.2,
+    "metal": 0.1,
+    "ceramic": 0.1,
+    "patterned": 0.1
+   },
+   "band_height_frac": [
+    0.15,
+    0.45
+   ],
+   "inside_colors": [
+    [
+     0.95,
+     0.94,
+     0.9
+    ],
+    [
+     0.9,
+     0.9,
+     0.9
+    ],
+    [
+     0.85,
+     0.75,
+     0.6
+    ]
+   ]
+  }
+ },
+ "arm": {
+  "skins": {
+   "black": 0.7,
+   "asset": 0.3
+  },
+  "black_material": "assets/omx_f/omx_f_material_override.usda"
+ },
+ "environment": {
+  "modes": {
+   "outdoor": 0.85,
+   "studio": 0.15
+  },
+  "skies": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Assets/Skies/",
+  "hdri": {
+   "outdoor": [
+    "Clear/noon_grass_4k.hdr",
+    "Clear/kloppenheim_02_4k.hdr",
+    "Clear/qwantani_4k.hdr",
+    "Clear/syferfontein_18d_clear_4k.hdr",
+    "Clear/white_cliff_top_4k.hdr",
+    "Cloudy/abandoned_parking_4k.hdr",
+    "Cloudy/lakeside_4k.hdr",
+    "Cloudy/kloofendal_48d_partly_cloudy_4k.hdr",
+    "Clear/venice_sunset_4k.hdr",
+    "Evening/evening_road_01_4k.hdr",
+    "Clear/mealie_road_4k.hdr",
+    "Cloudy/champagne_castle_1_4k.hdr",
+    "Cloudy/table_mountain_1_4k.hdr",
+    "Clear/sunflowers_4k.hdr"
+   ],
+   "studio": [
+    "Studio/photo_studio_01_4k.hdr",
+    "Studio/studio_small_05_4k.hdr",
+    "Studio/studio_small_07_4k.hdr",
+    "Indoor/studio_small_04_4k.hdr"
+   ]
+  },
+  "materials": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Materials/Base/",
+  "props": {
+   "count": [
+    0,
+    4
+   ],
+   "root": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Props/",
+   "usd": [
+    "KLT_Bin/small_KLT.usd",
+    "YCB/Axis_Aligned/003_cracker_box.usd",
+    "YCB/Axis_Aligned/004_sugar_box.usd",
+    "YCB/Axis_Aligned/006_mustard_bottle.usd",
+    "YCB/Axis_Aligned/021_bleach_cleanser.usd",
+    "YCB/Axis_Aligned/035_power_drill.usd"
+   ],
+   "_excluded": "Mugs/SM_Mug_A2.usd, Mugs/SM_Mug_C1.usd: either one alone turns the whole frame black (2026-10-31, probably a NaN from its material)",
+   "keep_out_radius_m": 0.52,
+   "_note": "studio: visual only, indoor-ish props. outdoor (2026-11-05, EricC: deployment is outdoors, no walls): vegetation, rocks, planters, path lights, bollards, fencing from the NVIDIA/Isaac asset library; same rules (ground, not collidable, outside keep-out radius). Occlusion of the object is not checked.",
+   "area_x_m": [
+    -0.6,
+    1.3
+   ],
+   "area_y_m": [
+    -1.0,
+    1.0
+   ],
+   "outdoor": {
+    "root": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/NVIDIA/Assets/",
+    "count": [
+     2,
+     7
+    ],
+    "keep_out_radius_m": 0.8,
+    "max_size_m": 1.5,
+    "area_x_m": [
+     -2.0,
+     2.8
+    ],
+    "area_y_m": [
+     -2.4,
+     2.4
+    ],
+    "usd": [
+     "Vegetation/Shrub/Boxwood.usd",
+     "Vegetation/Shrub/Holly.usd",
+     "Vegetation/Shrub/Juniper.usd",
+     "Vegetation/Shrub/Privet.usd",
+     "Vegetation/Shrub/Yew.usd",
+     "Vegetation/Shrub/Forsythia.usd",
+     "Vegetation/Shrub/Pampas_Grass.usd",
+     "Vegetation/Shrub/Switchgrass.usd",
+     "Vegetation/Shrub/Fountain_Grass_Tall.usd",
+     "Vegetation/Shrub/Grass_Short_A.usd",
+     "Vegetation/Shrub/Grass_Trimmed_A.usd",
+     "Vegetation/Rocks/rock_small_01.usda",
+     "Vegetation/Rocks/rock_small_05.usda",
+     "Vegetation/Rocks/rock_small_09.usda",
+     "Vegetation/Rocks/rock_small_13.usda",
+     "Vegetation/Leaves/maple.usd",
+     "Vegetation/Leaves/oak_1.usd",
+     "Vegetation/Debris/oakfall1.usd",
+     "Vegetation/Debris/maplefall1.usd",
+     "ArchVis/Residential/Outdoors/Planters/GardenPlanter_Medium.usd",
+     "ArchVis/Residential/Outdoors/Planters/SquareGardenPlanter_Long.usd",
+     "ArchVis/Residential/Outdoors/Planters/Fluted_Large.usd",
+     "ArchVis/Residential/Outdoors/Lighting/CircularBollard.usd",
+     "ArchVis/Residential/Outdoors/Lighting/SquareBollard.usd",
+     "ArchVis/Residential/Outdoors/Lighting/3-TierPathLight.usd",
+     "ArchVis/Industrial/Railing/MetalFencing_A1.usd"
+    ],
+    "shrink_to_fit": true,
+    "_excluded": "Vegetation/Shrub/Hydrangea.usd: its Pine_bark.mdl is missing from the asset library (404, checked 2026-11-05); the other 26 assets' materials all resolve"
+   }
+  },
+  "ground_materials": {
+   "outdoor": [
+    "Masonry/Brick_Pavers.mdl",
+    "Masonry/Brick_Pavers.mdl",
+    "Stone/Retaining_Block.mdl",
+    "Masonry/Concrete_Block.mdl",
+    "Natural/Asphalt.mdl",
+    "Natural/Asphalt.mdl",
+    "Masonry/Concrete_Rough.mdl",
+    "Masonry/Concrete_Smooth.mdl",
+    "Masonry/Concrete_Formed.mdl",
+    "Masonry/Concrete_Polished.mdl",
+    "Natural/Grass_Cut.mdl",
+    "Natural/Grass_Cut.mdl",
+    "Natural/Grass_Countryside.mdl",
+    "Natural/Grass_Winter.mdl",
+    "Stone/Terrazzo.mdl",
+    "Stone/Granite_Light.mdl",
+    "Stone/Slate.mdl",
+    "Stone/Ceramic_Tile_12.mdl",
+    "Stone/Porcelain_Tile_6.mdl",
+    "Stone/Marble_Tile_12.mdl",
+    "Natural/Dirt.mdl",
+    "Natural/Soil_Rocky.mdl",
+    "Natural/Mulch_Brown.mdl",
+    "Natural/Leaves.mdl",
+    "Stone/Gravel.mdl",
+    "Stone/Pea_Gravel.mdl",
+    "Natural/Sand.mdl"
+   ],
+   "studio": [
+    "Masonry/Concrete_Smooth.mdl",
+    "Stone/Porcelain_Smooth.mdl",
+    "Wood/Plywood.mdl",
+    "Textiles/Cloth_Gray.mdl"
+   ]
+  },
+  "ground_plain_color_prob": {
+   "outdoor": 0.0,
+   "studio": 0.3
+  },
+  "scene_center_xy_m": [
+   0.3,
+   0.0
+  ],
+  "_ground_note": "EricC 2026-10-31: no table; the ground is the old table top (z=0), only the riser under the arm stays, relative heights unchanged; 2026-11-05 EricC: no 'room' mode (no walls), outdoor-heavy, campus ground types (sidewalk, asphalt, brick, concrete, grass, corridor stone/tile)",
+  "ground_plain_colors": [
+   [
+    0.45,
+    0.45,
+    0.45
+   ],
+   [
+    0.62,
+    0.62,
+    0.6
+   ],
+   [
+    0.78,
+    0.76,
+    0.72
+   ],
+   [
+    0.82,
+    0.76,
+    0.62
+   ],
+   [
+    0.55,
+    0.43,
+    0.32
+   ],
+   [
+    0.42,
+    0.32,
+    0.24
+   ],
+   [
+    0.22,
+    0.35,
+    0.2
+   ],
+   [
+    0.3,
+    0.38,
+    0.25
+   ]
+  ],
+  "ground_plain_color_jitter": 0.05,
+  "_ground_plain_note": "2026-11-05 EricC: plain-colour ground only in studio mode, earth tones (grey, beige, brown, dark green) with small jitter; outdoor always uses a material",
+  "ground_patterns": {
+   "outdoor": {
+    "prob": 0.4,
+    "kinds": {
+     "brick_running": 1.0,
+     "brick_basket": 0.6,
+     "paver_grid": 1.0,
+     "sidewalk_slabs": 1.0,
+     "asphalt": 1.5,
+     "tile_corridor": 0.6
+    }
+   },
+   "_doc": "procedural tiles from sim/dr_ground.py (EricC 2026-11-05: more sidewalk / asphalt / brick styles); on top of the Base MDL materials"
+  },
+  "_ground_excluded": "Stone/Granite_Dark.mdl: reads as dark water with a sky reflection (2026-11-05 catalog)"
+ },
+ "lighting": {
+  "dome_intensity": [
+   400,
+   1600
+  ],
+  "dome_exposure": [
+   -1.0,
+   1.0
+  ],
+  "color_temperature_K": [
+   4800,
+   7500
+  ],
+  "dome_rotation_deg": [
+   0,
+   360
+  ],
+  "extra_lights": [
+   0,
+   3
+  ],
+  "sphere_intensity": [
+   2000,
+   40000
+  ],
+  "sphere_radius_m": [
+   0.05,
+   0.3
+  ],
+  "sphere_distance_m": [
+   1.0,
+   3.0
+  ],
+  "sphere_height_m": [
+   0.8,
+   2.2
+  ],
+  "light_color_jitter": 0.06,
+  "outdoor_sun_prob": 0.6,
+  "sun_intensity": [
+   1500,
+   6000
+  ],
+  "sun_angle_deg": [
+   0.5,
+   2.0
+  ],
+  "_colour_note": "2026-11-05: 2700-9500 K and jitter 0.15 tinted dark surfaces blue/orange (asphalt came out light blue-grey); daylight range now"
+ },
+ "bin": {
+  "liner_colors": [
+   [
+    0.25,
+    0.6,
+    0.35
+   ],
+   [
+    0.1,
+    0.1,
+    0.1
+   ],
+   [
+    0.85,
+    0.85,
+    0.85
+   ],
+   [
+    0.2,
+    0.35,
+    0.7
+   ]
+  ],
+  "_note": "inside of the bin = a bag liner (the real bin has a green one, wrist camera 10-14); outside colour uniform random. Size and place come from the physics log (scene_constants.py BIN_*)"
+ },
+ "_doc_floor1209": "2026-12-09 (Boyu: render the 12/09 floor scene into the training set): base sim/dr_config.json (calibrated front-left, as bdemo_v3 / sim96), every variant rendered with the fixed scene sim/dr_scene_s10_floor_1209_bottle.json (render.override_file, scripts/dr_collect.py), 1 variant per validated replay (a fixed scene makes more variants near-duplicates). Replays = the 12/05 validated grip-centre unions bunion_20261205_* (same as v4)."
+}
