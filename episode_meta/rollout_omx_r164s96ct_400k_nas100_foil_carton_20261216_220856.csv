@@ -1,17 +1,17 @@
 ﻿episode_index,object_name,object_orientation,placement_id,env_light,env_bg,outcome,mechanism,quality,valid,void_reason,operator,record_ts,notes
-0,foil_carton,stand,c1,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,pushed_away;other;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 19–21 s 紙盒在兩爪之間，閉爪後沒夾住、紙盒被推歪往左移（夾太高或滑掉，未確認）；之後空爪去箱子、回來再試仍沒夾到；653 幀≈跑滿 45 s
-1,foil_carton,stand,c2,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 13–15 s 腕部畫面紙盒在左緣，夾爪在紙盒右側閉合，紙盒沒被推動；約 40 s 第二次閉爪也是空的；661 幀≈跑滿
-2,foil_carton,stand,c3,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,1,,Eric,,
-3,foil_carton,stand,c4,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,pushed_away,,1,,Eric,,[AI補，看截圖不是影片] 約 16 s 閉爪時把紙盒弄倒（倒在桌上），空爪去箱子後回起始位；389 幀≈26 s，提早結束
-4,foil_carton,stand,c5,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,1,,Eric,,
-5,foil_carton,stand,c7,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,1,,Eric,,
-6,foil_carton,stand,c8,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 13–15 s 腕部畫面紙盒在左緣，在紙盒右側空夾，紙盒沒動；約 32 s 第二次也空夾，44 s 第三次接近中時間到；659 幀≈跑滿
-7,foil_carton,stand,c9,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,1,,Eric,,
-8,foil_carton,stand,c10,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 12–16 s 紙盒在腕部畫面左側、張爪時紙盒不在兩爪之間，空夾；約 36 s 第二次也空夾；660 幀≈跑滿
-9,foil_carton,stand,c11,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,1,,Eric,,
-10,foil_carton,stand,c13,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,pushed_away,,1,,Eric,,[AI補，看截圖不是影片] 約 18.6 s 只夾到紙盒上緣（腕部畫面紙盒在爪上方），閉爪後紙盒倒下橫躺；空爪去箱子後回起始位；513 幀≈34 s，提早結束
-11,foil_carton,stand,c14,宿舍大燈+檯燈+窗簾拉上,木質桌面,success,,,1,,Eric,,
-12,foil_carton,stand,c15,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 12–16 s 腕部畫面紙盒在左緣，空夾、紙盒沒動；之後手臂在墊子右側徘徊，沒再回到紙盒；661 幀≈跑滿
-13,foil_carton,stand,c16,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,pushed_away,,1,,Eric,,[AI補，看截圖不是影片] c16 紙盒在第三視角左下角、很靠近鏡頭；約 15–18 s 第一次空夾；約 37–38 s 第二次把紙盒撞倒橫躺；614 幀≈41 s，提早結束
-14,foil_carton,stand,c17,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled,,1,,Eric,,[AI補，看截圖不是影片] 第三視角 frame 0 看不到紙盒（約 23 s 起右緣露出一點綠色）；手腕畫面全程是箱子，手臂幾乎沒離開起始位置、沒閉爪；465 幀≈31 s，提早結束。valid 先維持 1（12/06 瓶 c16 同類情況判 valid=0／other，待定）
-15,foil_carton,stand,c18,宿舍大燈+檯燈+窗簾拉上,木質桌面,misplaced,timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 27.7 s 空夾，約 42 s 第三次夾起紙盒、搬運途中時間到（655 幀≈跑滿），沒放進箱。規格沒有「夾起但超時」，暫歸 misplaced，待確認
+0,foil_carton,stand,c1,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,pushed_away;other;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 19–21 s 紙盒在兩爪之間，閉爪後沒夾住、紙盒被推歪往左移（夾太高或滑掉，未確認）；之後空爪去箱子、回來再試仍沒夾到；653 幀≈跑滿 45 s
+1,foil_carton,stand,c2,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 13–15 s 腕部畫面紙盒在左緣，夾爪在紙盒右側閉合，紙盒沒被推動；約 40 s 第二次閉爪也是空的；661 幀≈跑滿
+2,foil_carton,stand,c3,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),success,,,1,,Eric,,
+3,foil_carton,stand,c4,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,pushed_away,,1,,Eric,,[AI補，看截圖不是影片] 約 16 s 閉爪時把紙盒弄倒（倒在桌上），空爪去箱子後回起始位；389 幀≈26 s，提早結束
+4,foil_carton,stand,c5,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),success,,,1,,Eric,,
+5,foil_carton,stand,c7,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),success,,,1,,Eric,,
+6,foil_carton,stand,c8,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 13–15 s 腕部畫面紙盒在左緣，在紙盒右側空夾，紙盒沒動；約 32 s 第二次也空夾，44 s 第三次接近中時間到；659 幀≈跑滿
+7,foil_carton,stand,c9,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),success,,,1,,Eric,,
+8,foil_carton,stand,c10,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 12–16 s 紙盒在腕部畫面左側、張爪時紙盒不在兩爪之間，空夾；約 36 s 第二次也空夾；660 幀≈跑滿
+9,foil_carton,stand,c11,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),success,,,1,,Eric,,
+10,foil_carton,stand,c13,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,pushed_away,,1,,Eric,,[AI補，看截圖不是影片] 約 18.6 s 只夾到紙盒上緣（腕部畫面紙盒在爪上方），閉爪後紙盒倒下橫躺；空爪去箱子後回起始位；513 幀≈34 s，提早結束
+11,foil_carton,stand,c14,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),success,,,1,,Eric,,
+12,foil_carton,stand,c15,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,bad_aim;timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 12–16 s 腕部畫面紙盒在左緣，空夾、紙盒沒動；之後手臂在墊子右側徘徊，沒再回到紙盒；661 幀≈跑滿
+13,foil_carton,stand,c16,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,pushed_away,,1,,Eric,,[AI補，看截圖不是影片] c16 紙盒在第三視角左下角、很靠近鏡頭；約 15–18 s 第一次空夾；約 37–38 s 第二次把紙盒撞倒橫躺；614 幀≈41 s，提早結束
+14,foil_carton,stand,c17,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),no_grasp,stalled,,1,,Eric,,[AI補，看截圖不是影片] 第三視角 frame 0 看不到紙盒（約 23 s 起右緣露出一點綠色）；手腕畫面全程是箱子，手臂幾乎沒離開起始位置、沒閉爪；465 幀≈31 s，提早結束。valid 先維持 1（12/06 瓶 c16 同類情況判 valid=0／other，待定）
+15,foil_carton,stand,c18,宿舍大燈+檯燈+窗簾拉上,淺灰木紋地板+方格紙(floor_1209),misplaced,timeout,,1,,Eric,,[AI補，看截圖不是影片] 約 27.7 s 空夾，約 42 s 第三次夾起紙盒、搬運途中時間到（655 幀≈跑滿），沒放進箱。規格沒有「夾起但超時」，暫歸 misplaced，待確認
