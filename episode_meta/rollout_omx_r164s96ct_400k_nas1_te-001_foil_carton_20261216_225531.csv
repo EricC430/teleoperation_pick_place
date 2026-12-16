@@ -1,0 +1,6 @@
+﻿episode_index,object_name,object_orientation,placement_id,env_light,env_bg,outcome,mechanism,quality,valid,void_reason,operator,record_ts,notes
+0,foil_carton,stand,c1,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled;timeout,,1,,Boyu,,[AI補，看截圖不是影片] 約 16 s 起夾爪張開停在紙盒旁（腕部畫面紙盒在左側），之後幾乎不動、全程沒閉爪；654 幀≈跑滿 45 s
+1,foil_carton,stand,c2,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled;timeout,,1,,Boyu,,[AI補，看截圖不是影片] 手臂沒往紙盒去，腕部畫面全程是箱子邊緣，夾爪沒張開也沒閉合；670 幀≈跑滿
+2,foil_carton,stand,c3,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,pushed_away;timeout,,1,,Boyu,,[AI補，看截圖不是影片] 紙盒在第三視角左下、很靠近鏡頭；約 24–28 s 夾爪壓到紙盒上方，約 32 s 閉爪時紙盒倒下橫躺，空爪去箱子；671 幀≈跑滿
+3,foil_carton,stand,c4,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled;timeout,,1,,Boyu,,[AI補，看截圖不是影片] 約 16 s 起停在紙盒右側（腕部畫面紙盒在左緣），全程沒閉爪、紙盒沒動；668 幀≈跑滿
+4,foil_carton,stand,c5,宿舍大燈+檯燈+窗簾拉上,木質桌面,no_grasp,stalled;timeout,,1,,Boyu,,[AI補，看截圖不是影片] 停在紙盒上方偏右（腕部畫面紙盒只在左上角），全程沒下降、沒閉爪；668 幀≈跑滿
